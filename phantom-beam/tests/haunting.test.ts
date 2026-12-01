@@ -6,7 +6,9 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { MATRON_BANISH_SEC, SESSION_SEC, WAVE_LULL_SEC, WAVES, createGame, eyeOf, snapshot, startGame, stepGame } from '../src/host/game/session';
 import type { GameEvent, GameState, Ghost } from '../src/host/game/types';
-import { capturedKinds } from '../src/shared/phantom-protocol';
+import { capturedKinds, parseHandVoice } from '../src/shared/phantom-protocol';
+import { ghostVoices, handVoiceOf } from '../src/host/game/voices';
+import { handVoiceGain } from '../src/audio/HandVoice';
 import { jarSlots, newCaptures } from '../src/controller/jars';
 import { capturePoint } from '../src/host/capture-path';
 import { waver } from '../src/host/flicker';
@@ -300,5 +302,81 @@ describe('three waves and the Matron (G3)', () => {
     other.banish = 2;
     quietStep(state);
     expect(state.phase).toBe('won');
+  });
+});
+
+describe('the locked entity speaks from the phone (G4)', () => {
+  /** A hunt with one entity 6 m ahead, and the beam locked on it. */
+  function lockedHunt(): { state: GameState; ghost: Ghost } {
+    const state = createGame();
+    startGame(state);
+    for (let i = 0; i < 600 && state.ghosts.length === 0; i++) stepGame(state, { dir: { x: 0, y: 1, z: 0 }, uvHeld: false }, 1 / 60);
+    const ghost = state.ghosts[0]!;
+    ghost.pos = { x: 0.3, y: 1.7, z: state.playerZ - 6 };
+    state.lockedId = ghost.id;
+    return { state, ghost };
+  }
+
+  it('is silent without a lock, and outside a hunt', () => {
+    const lobby = createGame();
+    expect(handVoiceOf(lobby)).toBeNull();
+    const { state } = lockedHunt();
+    state.lockedId = null;
+    expect(handVoiceOf(state)).toBeNull();
+    const locked = lockedHunt().state;
+    locked.phase = 'won';
+    expect(handVoiceOf(locked)).toBeNull();
+  });
+
+  it('follows the locked entity, with the desktop voice’s loudness, quantized to 0.05', () => {
+    const { state, ghost } = lockedHunt();
+    ghost.banish = 0.437;
+    const voice = handVoiceOf(state)!;
+    const desktop = ghostVoices(state, 0).find((v) => v.id === ghost.id)!;
+    expect(voice.kind).toBe(ghost.kind);
+    expect(voice.level).toBe(Math.round(desktop.proximity ** 1.6 * 20) / 20);
+    expect(voice.level).toBeGreaterThan(0);
+    expect(voice.banish).toBe(0.45);
+    for (const x of [voice.level, voice.banish]) expect(Math.round(x * 20) / 20).toBeCloseTo(x, 12);
+    // A second entity takes the lock: the voice moves to it.
+    const other: Ghost = { ...ghost, id: 99, kind: 'matron', pos: { ...ghost.pos, z: ghost.pos.z - 4 }, banish: 0 };
+    state.ghosts.push(other);
+    state.lockedId = 99;
+    expect(handVoiceOf(state)!.kind).toBe('matron');
+    expect(handVoiceOf(state)!.level).toBeLessThan(voice.level);
+  });
+
+  it('parseHandVoice never throws and only lets through a known kind with level and banish in [0, 1]', () => {
+    fc.assert(
+      fc.property(fc.anything(), (value) => {
+        const parsed = parseHandVoice(value);
+        if (parsed === null) return;
+        expect(['wraith', 'mimic', 'matron']).toContain(parsed.kind);
+        for (const x of [parsed.level, parsed.banish]) {
+          expect(Number.isFinite(x)).toBe(true);
+          expect(x).toBeGreaterThanOrEqual(0);
+          expect(x).toBeLessThanOrEqual(1);
+        }
+      }),
+    );
+    expect(parseHandVoice({ kind: 'mimic', level: 0.5, banish: 0.25 })).toEqual({ kind: 'mimic', level: 0.5, banish: 0.25 });
+    expect(parseHandVoice({ kind: 'wraith', level: 7, banish: -2 })).toEqual({ kind: 'wraith', level: 1, banish: 0 });
+    expect(parseHandVoice({ kind: 'banshee', level: 0.5, banish: 0 })).toBeNull();
+    expect(parseHandVoice(null)).toBeNull();
+  });
+
+  it('handVoiceGain is 0 when muted and never above 0.35', () => {
+    expect(handVoiceGain(1, true, 1)).toBe(0);
+    expect(handVoiceGain(1, false, 1)).toBeCloseTo(0.35, 12);
+    expect(handVoiceGain(0.5, false, 0.5)).toBeCloseTo(0.0875, 12);
+    fc.assert(
+      fc.property(fc.double(), fc.boolean(), fc.double(), (level, muted, volume) => {
+        const gain = handVoiceGain(level, muted, volume);
+        expect(Number.isFinite(gain)).toBe(true);
+        expect(gain).toBeGreaterThanOrEqual(0);
+        expect(gain).toBeLessThanOrEqual(0.35);
+        if (muted) expect(gain).toBe(0);
+      }),
+    );
   });
 });

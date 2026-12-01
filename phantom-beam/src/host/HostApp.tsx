@@ -19,7 +19,7 @@ import type { GameEvent, GameState } from './game/types';
 import { QualityGovernor, qualityFromQuery, qualityLabel, type QualityLevel } from './quality';
 
 const QUALITY_NAMES = ['minimum', 'low', 'medium', 'high'] as const;
-import { creakRate, ghostVoices, type GhostVoice } from './game/voices';
+import { creakRate, ghostVoices, handVoiceOf, type GhostVoice } from './game/voices';
 
 type Hud = PhantomSync & { emf: number; uv: boolean };
 
@@ -114,7 +114,9 @@ export default function HostApp() {
     }
     const viewYaw = engineRef.current?.viewYaw ?? 0;
     const voices = ghostVoices(game, viewYaw);
-    audio.update({ playing: game.phase === 'playing', sanity: game.sanity, uvActive: game.uvActive }, voices);
+    // The locked entity's voice moves into the phone (haunting G4); only a linked phone can carry it.
+    const handVoice = host.isConnected ? handVoiceOf(game) : null;
+    audio.update({ playing: game.phase === 'playing', sanity: game.sanity, uvActive: game.uvActive }, voices, handVoice ? game.lockedId : null);
 
     // Creaks: the nearest entity occasionally betrays itself, panned to its side.
     // Poisson-ish accumulator so the cadence feels random, not metronomic.
@@ -183,8 +185,9 @@ export default function HostApp() {
     }
 
     // Downstream EMF + state, capped at 15 Hz (FR-PHAN-02).
-    const snap: PhantomSync = { ...snapshot(game), scare: l.scareCount, scareKind: l.scareKind, scares: scaresOn };
-    const key = `${snap.phase}|${Math.ceil(snap.timeLeft)}|${snap.sanity}|${snap.banished}|${snap.score}|${snap.locked}|${snap.touching}|${snap.depth}|${snap.walking}|${snap.scare}|${snap.scares}|${snap.wave}`;
+    const snap: PhantomSync = { ...snapshot(game), scare: l.scareCount, scareKind: l.scareKind, scares: scaresOn, handVoice };
+    const hand = handVoice ? `${handVoice.kind}:${handVoice.level}:${handVoice.banish}` : '-';
+    const key = `${snap.phase}|${Math.ceil(snap.timeLeft)}|${snap.sanity}|${snap.banished}|${snap.score}|${snap.locked}|${snap.touching}|${snap.depth}|${snap.walking}|${snap.scare}|${snap.scares}|${snap.wave}|${hand}`;
     const force = l.force || Math.abs(snap.progress - l.sentProgress) > 0.04 || key !== l.sentKey;
     if (host.isConnected && l.throttle.offer(now, game.emf, force)) {
       host.sendFeedback({ emfIntensity: Math.round(game.emf * 1000) / 1000, syncState: snap });

@@ -8,9 +8,11 @@ import {
   capturedKinds,
   formatTime,
   initialPhantomSync,
+  parseHandVoice,
   type EntityKind,
   type ScareKind,
 } from '../shared/phantom-protocol';
+import { HandVoice } from '../audio/HandVoice';
 import { scareFaceUrl } from '../shared/scare-face';
 import { CaptureOverlay, SEAL_MS } from './CaptureOverlay';
 import { EmfMeter } from './EmfMeter';
@@ -121,6 +123,14 @@ export function PhantomController({ controller, state }: PhantomControllerProps)
     const id = setTimeout(() => setPhoneScare(null), 900);
     return () => clearTimeout(id);
   }, [phoneScare]);
+
+  // The locked entity's voice plays from this phone's speaker (haunting G4); silent when unlinked.
+  const [handVoice] = useState(() => new HandVoice(controller.feedback.synth));
+  useEffect(() => () => handVoice.dispose(), [handVoice]);
+  const linkedNow = state.status === 'connected';
+  useEffect(() => {
+    handVoice.update(linkedNow ? parseHandVoice(sync.handVoice) : null);
+  }, [handVoice, linkedNow, sync]);
 
   // Waves (haunting G3): each new wave slides a card in for 1.8 s with one buzz.
   const [waveCard, setWaveCard] = useState<{ key: number; wave: number } | null>(null);

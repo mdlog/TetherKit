@@ -26,6 +26,9 @@ interface VoiceNodes {
   seed: number;
 }
 
+/** How loud the desktop keeps a voice the phone is playing. */
+const HAND_DUCK = 0.3;
+
 export class AmbientSynth {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
@@ -63,8 +66,11 @@ export class AmbientSynth {
     this.applyMaster();
   }
 
-  /** Call every frame with the current game state. */
-  update(state: AmbientState, voices: GhostVoice[]): void {
+  /**
+   * Call every frame with the current game state. `handId` is the entity whose voice the phone is
+   * playing (haunting G4): the desktop ducks that voice to 30%, so it seems to move into the hand.
+   */
+  update(state: AmbientState, voices: GhostVoice[], handId: number | null = null): void {
     const ctx = this.ctx;
     if (!ctx || ctx.state !== 'running' || !this.wind || !this.uv) return;
     const t = ctx.currentTime;
@@ -73,7 +79,7 @@ export class AmbientSynth {
     this.wind.filter.frequency.setTargetAtTime(380 + Math.sin(t * 0.21) * 160 + nearest * 400, t, 0.5);
     this.uv.gain.gain.setTargetAtTime(state.uvActive ? 0.07 : 0, t, 0.05);
     this.uv.osc.frequency.setTargetAtTime(state.uvActive ? 112 + Math.sin(t * 18) * 6 : 100, t, 0.05);
-    this.updateVoices(ctx, state.playing ? voices : [], t);
+    this.updateVoices(ctx, state.playing ? voices : [], t, handId);
 
     // Heartbeat below 70 % sanity: 60 -> 140 bpm.
     if (state.playing && state.sanity < 70 && t >= this.nextBeat) {
@@ -190,12 +196,12 @@ export class AmbientSynth {
 
   // ---- positional ghost voices ---------------------------------------------
 
-  private updateVoices(ctx: AudioContext, voices: GhostVoice[], t: number): void {
+  private updateVoices(ctx: AudioContext, voices: GhostVoice[], t: number, handId: number | null): void {
     const seen = new Set<number>();
     for (const v of voices) {
       seen.add(v.id);
       const nodes = this.voices.get(v.id) ?? this.createVoice(ctx, v);
-      const level = Math.pow(v.proximity, 1.6);
+      const level = Math.pow(v.proximity, 1.6) * (v.id === handId ? HAND_DUCK : 1);
       // Whispers "breathe" and wander in pitch; growls pulse.
       const breath = 0.55 + 0.45 * Math.sin(t * (nodes.kind === 'wraith' ? 2.1 : 5.5) + nodes.seed);
       nodes.gain.gain.setTargetAtTime((nodes.kind === 'wraith' ? 0.32 : 0.26) * level * breath, t, 0.06);

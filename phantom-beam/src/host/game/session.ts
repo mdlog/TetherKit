@@ -346,5 +346,6 @@ export function snapshot(state: GameState): PhantomSync {
     scares: true,
     captured: [...state.captured],
     wave: state.wave,
+    handVoice: null,
   };
 }

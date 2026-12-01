@@ -2,6 +2,8 @@
  * App-level contract between the phantom-beam host and the phone EMF reader,
  * layered on TetherProtocol. Spec: .kiro/specs/phantom-beam/design.md
  */
+import { clamp01 } from 'tetherkit-core';
+
 export type Phase = 'lobby' | 'playing' | 'won' | 'lost';
 /** Every entity kind the phone may be told about (the final entity is the Matron). */
 export type EntityKind = 'wraith' | 'mimic' | 'matron';
@@ -40,6 +42,26 @@ export interface PhantomSync extends Record<string, unknown> {
   captured: EntityKind[];
   /** The current wave, 1–3 (0 in the lobby); haunting G3. */
   wave: number;
+  /** The locked entity's voice, played by the phone's own speaker (haunting G4); null when nothing is locked. */
+  handVoice: HandVoiceSync | null;
+}
+
+/** What the phone needs to voice the entity in its beam. */
+export interface HandVoiceSync {
+  kind: EntityKind;
+  /** Loudness 0–1, in steps of 0.05 (the desktop voice's proximity ** 1.6). */
+  level: number;
+  /** UV Surge progress 0–1, in steps of 0.05: the voice rises as it is banished. */
+  banish: number;
+}
+
+/** Reads a synced hand voice; never throws. A known kind with numeric level and banish, clamped to [0, 1], or null. */
+export function parseHandVoice(value: unknown): HandVoiceSync | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const { kind, level, banish } = value as Record<string, unknown>;
+  if (typeof kind !== 'string' || !ENTITY_KINDS.includes(kind)) return null;
+  if (typeof level !== 'number' || typeof banish !== 'number') return null;
+  return { kind: kind as EntityKind, level: clamp01(level), banish: clamp01(banish) };
 }
 
 export const initialPhantomSync: PhantomSync = {
@@ -60,6 +82,7 @@ export const initialPhantomSync: PhantomSync = {
   scares: true,
   captured: [],
   wave: 0,
+  handVoice: null,
 };
 
 /** The card both screens show when a wave starts (haunting G3). */

@@ -193,3 +193,4 @@ The design estimated about 1.4 KB for the core. The measured 3.1 KB also include
 - [ ] In-app browser (WhatsApp / Instagram): banner + touch trackpad
 - [ ] One-laptop judge flow in incognito: a deck round + a phantom hunt in < 90 s
 - [ ] Pairing on real phones: scan, lock the screen for a minute, unlock (rejoins by itself); a second phone scanning the projector QR is refused
+- [ ] *owner* — phantom-beam hand voice (phantom-haunting Task 9, written outside Kiro): on a real phone, lock the beam on an entity and its whisper (Wraith, Matron) or growl (Mimic) moves into the phone speaker while the desktop voice drops to 30%; with the phone's mute toggle on, the phone goes silent. Automated so far: unit tests for `handVoiceOf`, `parseHandVoice` and `handVoiceGain`, and a scripted local run in which the phone starts its looping voice only after the lock.

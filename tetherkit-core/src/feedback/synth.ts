@@ -24,6 +24,14 @@ export class TactileSynth {
     return this.ctx !== null && this.ctx.state === 'running';
   }
 
+  /**
+   * The AudioContext a user gesture unlocked, so an app can build its own sounds on it; null
+   * before `unlock()` or once it is closed. Respect `muted` and `volume` when you use it.
+   */
+  get context(): AudioContext | null {
+    return this.ctx && this.ctx.state !== 'closed' ? this.ctx : null;
+  }
+
   get volume(): number {
     return this.vol;
   }
