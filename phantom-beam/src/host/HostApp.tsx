@@ -15,6 +15,9 @@ import { scareFaceUrl, scaresAllowedByDefault } from '../shared/scare-face';
 import { CorridorEngine, STEP_LENGTH } from './CorridorEngine';
 import { snapshot, walkedOf } from './game/session';
 import type { GameEvent, GameState } from './game/types';
+import { QualityGovernor, qualityFromQuery, qualityLabel, type QualityLevel } from './quality';
+
+const QUALITY_NAMES = ['minimum', 'low', 'medium', 'high'] as const;
 import { creakRate, ghostVoices, type GhostVoice } from './game/voices';
 
 type Hud = PhantomSync & { emf: number; uv: boolean };
@@ -45,6 +48,9 @@ export default function HostApp() {
   const [volume, setVolume] = useState(0.7);
   const [muted, setMuted] = useState(false);
   const [scaresOn, setScaresOn] = useState(scaresAllowedByDefault);
+  // Adaptive graphics quality (haunting G5): `?quality=high|low` fixes it, otherwise it adapts.
+  const [governor] = useState(() => new QualityGovernor(qualityFromQuery(window.location.search)));
+  const [quality, setQuality] = useState<{ level: QualityLevel; auto: boolean }>(() => ({ level: governor.level, auto: governor.auto }));
   const [scare, setScare] = useState<Scare | null>(null);
 
   // Clear the overlay when its animation is done.
@@ -89,7 +95,15 @@ export default function HostApp() {
 
   const onFrame = (game: GameState, events: GameEvent[], now: number) => {
     const l = loop.current;
-    if (l.fps.tick(now)) setFps(l.fps.fps);
+    if (l.fps.tick(now)) {
+      setFps(l.fps.fps);
+      const level = governor.observe(l.fps.fps, now);
+      const engine = engineRef.current;
+      if (engine && level !== engine.quality) {
+        engine.setQuality(level);
+        setQuality({ level, auto: governor.auto });
+      }
+    }
     const viewYaw = engineRef.current?.viewYaw ?? 0;
     const voices = ghostVoices(game, viewYaw);
     audio.update({ playing: game.phase === 'playing', sanity: game.sanity, uvActive: game.uvActive }, voices);
@@ -183,6 +197,7 @@ export default function HostApp() {
       onFrame: (game, events, now) => onFrameRef.current(game, events, now),
     });
     engineRef.current = engine;
+    engine.setQuality(governor.level);
     engine.start();
     // Dev-only automation hook (stripped from production builds).
     if (import.meta.env.DEV) (window as unknown as { __phantomEngine?: CorridorEngine }).__phantomEngine = engine;
@@ -322,6 +337,20 @@ export default function HostApp() {
             title="Jump scares on both screens"
           >
             SCARES {scaresOn ? 'ON' : 'OFF'}
+          </button>
+          <button
+            type="button"
+            className="pb-toggle pb-toggle--fx"
+            aria-label={`Graphics quality: ${QUALITY_NAMES[quality.level]}, ${quality.auto ? 'automatic' : 'fixed'}. Click for lower.`}
+            title="Graphics quality (steps down by itself on slow machines)"
+            onClick={() => {
+              governor.choose(quality.level === 0 ? 3 : ((quality.level - 1) as QualityLevel));
+              engineRef.current?.setQuality(governor.level);
+              setQuality({ level: governor.level, auto: governor.auto });
+            }}
+          >
+            FX {qualityLabel(quality.level)}
+            {quality.auto && <small> AUTO</small>}
           </button>
           <a className="pb-sibling" href={SIBLING_URL}>
             tether-deck ↗

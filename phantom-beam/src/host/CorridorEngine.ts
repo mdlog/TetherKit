@@ -8,6 +8,8 @@ import type { EntityKind } from '../shared/phantom-protocol';
 import { capturePoint } from './capture-path';
 import { waver } from './flicker';
 import { createGhostMaterial } from './ghost-material';
+import { createPostChain, type PostChain } from './post';
+import type { QualityLevel } from './quality';
 import { aimDirection } from './game/emf';
 import { createGame, eyeOf, startGame, stepGame, walkedOf } from './game/session';
 import type { GameEvent, GameState, Ghost } from './game/types';
@@ -131,6 +133,9 @@ export class CorridorEngine {
   private uvBlend = 0;
   /** The current frame's time step, for per-view updates. */
   private lastDt = 0;
+  /** Graphics quality (haunting G5): 3 film look + shadows, 2 no film look, 1 no shadows, 0 pixel ratio 1. */
+  private qualityLevel: QualityLevel = 3;
+  private post: PostChain | null = null;
   private shake = 0;
 
   constructor(
@@ -146,6 +151,7 @@ export class CorridorEngine {
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     container.appendChild(renderer.domElement);
     this.renderer = renderer;
+    this.post = createPostChain(renderer, this.scene, this.camera);
 
     this.scene.background = new THREE.Color(0x030405);
     this.scene.fog = new THREE.FogExp2(0x030405, 0.055);
@@ -225,9 +231,39 @@ export class CorridorEngine {
     startGame(this.game);
   }
 
+  get quality(): QualityLevel {
+    return this.qualityLevel;
+  }
+
+  /** See `qualityLevel`. Safe to call every frame: it only acts on a change. */
+  setQuality(level: QualityLevel): void {
+    if (level === this.qualityLevel) return;
+    const shadowsBefore = this.qualityLevel >= 2;
+    this.qualityLevel = level;
+    if (level === 3) this.post ??= createPostChain(this.renderer, this.scene, this.camera);
+    else {
+      this.post?.dispose();
+      this.post = null;
+    }
+    const shadows = level >= 2;
+    if (shadows !== shadowsBefore) {
+      this.renderer.shadowMap.enabled = shadows;
+      this.spot.castShadow = shadows;
+      // Shadow maps are compiled into the shaders: rebuild them.
+      this.scene.traverse((node) => {
+        const material = (node as { material?: THREE.Material | THREE.Material[] }).material;
+        for (const m of Array.isArray(material) ? material : material ? [material] : []) m.needsUpdate = true;
+      });
+    }
+    this.renderer.setPixelRatio(level === 0 ? 1 : Math.min(window.devicePixelRatio || 1, 1.5));
+    this.resize();
+  }
+
   dispose(): void {
     cancelAnimationFrame(this.raf);
     this.raf = 0;
+    this.post?.dispose();
+    this.post = null;
     this.observer.disconnect();
     this.scene.traverse((node) => {
       const mesh = node as THREE.Mesh;
@@ -304,7 +340,12 @@ export class CorridorEngine {
     this.updateBursts(dt);
     this.updateCaptureStreams(dt);
 
-    this.renderer.render(this.scene, this.camera);
+    if (this.post) {
+      const fear = this.game.phase === 'playing' ? 1 - this.game.sanity / 100 : 0;
+      this.post.render(fear, t);
+    } else {
+      this.renderer.render(this.scene, this.camera);
+    }
     this.callbacks.onFrame(this.game, events, now);
   }
 
@@ -701,6 +742,7 @@ export class CorridorEngine {
     const w = this.container.clientWidth || 1;
     const h = this.container.clientHeight || 1;
     this.renderer.setSize(w, h, false);
+    this.post?.setSize(w, h);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
   }

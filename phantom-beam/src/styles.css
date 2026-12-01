@@ -738,6 +738,14 @@ body.is-controller {
   color: var(--pb-blood);
   border-color: var(--pb-blood);
 }
+.pb-toggle--fx {
+  color: var(--tk-accent);
+}
+.pb-toggle--fx small {
+  font-size: 0.55rem;
+  letter-spacing: 0.1em;
+  color: var(--tk-muted);
+}
 
 /* Desktop jump scare: one hard flash, the face lunges at the camera, then fades. */
 .pb-scare {
