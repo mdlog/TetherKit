@@ -1,3 +1,13 @@
+import {
+  countCandidate,
+  countSdpCandidates,
+  emptyCounts,
+  summarizeCandidate,
+  type CandidateProtocol,
+  type CandidateType,
+  type RtcDiagnostics,
+  type SelectedPair,
+} from './diagnostics';
 import type { LinkChannel } from './signal-types';
 
 export type SignalKind = 'offer' | 'answer' | 'ice';
@@ -16,6 +26,7 @@ export interface RtcSessionOptions {
 /** Sensor frames are dropped (not queued) when the SCTP buffer backs up. */
 const SENSOR_BUFFER_LIMIT = 32 * 1024;
 const DISCONNECT_GRACE_MS = 2500;
+const MAX_ICE_ERRORS = 5;
 
 export const SENSOR_CHANNEL_LABEL = 'tether-sensor';
 export const CONTROL_CHANNEL_LABEL = 'tether-control';
@@ -37,15 +48,80 @@ export class RtcSession {
   private opened = false;
   private closed = false;
   private disconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  private readonly diag: RtcDiagnostics = {
+    startedAt: Date.now(),
+    gathering: 'new',
+    gatheringMs: null,
+    local: emptyCounts(),
+    remote: emptyCounts(),
+    iceState: 'new',
+    connectionState: 'new',
+    errors: [],
+  };
+  private readonly configuredUrls: Set<string>;
 
   constructor(private readonly options: RtcSessionOptions) {
+    this.configuredUrls = new Set(options.iceServers.flatMap((server) => (Array.isArray(server.urls) ? server.urls : [server.urls])));
     this.pc = new RTCPeerConnection({ iceServers: options.iceServers });
     this.pc.onicecandidate = (event) => {
-      if (event.candidate) options.sendSignal('ice', event.candidate.toJSON());
+      if (!event.candidate) return;
+      countCandidate(this.diag.local, summarizeCandidate(event.candidate.candidate));
+      options.sendSignal('ice', event.candidate.toJSON());
+    };
+    // Diagnostics (controller-reliability Req 5.1): types, counts, states and times only.
+    this.pc.onicegatheringstatechange = () => {
+      const state = this.pc.iceGatheringState;
+      this.diag.gathering = state;
+      if (state === 'complete' && this.diag.gatheringMs === null) this.diag.gatheringMs = Date.now() - this.diag.startedAt;
+    };
+    this.pc.oniceconnectionstatechange = () => {
+      this.diag.iceState = this.pc.iceConnectionState;
+    };
+    this.pc.onicecandidateerror = (event) => {
+      if (this.diag.errors.length >= MAX_ICE_ERRORS) return;
+      // The event's address and port are never read; the URL is kept only if it is one of ours.
+      const { errorCode, url } = event as RTCPeerConnectionIceErrorEvent;
+      this.diag.errors.push({ code: Number(errorCode) || 0, url: this.configuredUrls.has(url) ? url : 'unknown' });
     };
     this.pc.onconnectionstatechange = () => this.handleConnectionState();
     if (options.role === 'answerer') {
       this.pc.ondatachannel = (event) => this.attach(event.channel);
+    }
+  }
+
+  /** A snapshot of what this session saw (no addresses, ports or credentials). */
+  get diagnostics(): RtcDiagnostics {
+    const d = this.diag;
+    return { ...d, local: { ...d.local }, remote: { ...d.remote }, errors: d.errors.map((e) => ({ ...e })) };
+  }
+
+  /** The nominated, succeeded candidate pair's types and protocol, or null. */
+  async selectedPair(): Promise<SelectedPair | null> {
+    try {
+      const stats = await this.pc.getStats();
+      const all = new Map<string, Record<string, unknown>>();
+      stats.forEach((value: Record<string, unknown>, key: string) => all.set(key, value));
+      let pair: Record<string, unknown> | undefined;
+      for (const entry of all.values()) {
+        if (entry.type === 'transport' && typeof entry.selectedCandidatePairId === 'string') pair = all.get(entry.selectedCandidatePairId);
+      }
+      if (!pair) {
+        for (const entry of all.values()) {
+          if (entry.type === 'candidate-pair' && entry.state === 'succeeded' && entry.nominated) pair = entry;
+        }
+      }
+      if (!pair) return null;
+      const local = all.get(String(pair.localCandidateId));
+      const remote = all.get(String(pair.remoteCandidateId));
+      const types = ['host', 'srflx', 'prflx', 'relay'];
+      const localType = local?.candidateType;
+      const remoteType = remote?.candidateType;
+      const protocol = String(local?.protocol ?? '').toLowerCase();
+      if (!types.includes(String(localType)) || !types.includes(String(remoteType))) return null;
+      if (protocol !== 'udp' && protocol !== 'tcp') return null;
+      return { local: localType as CandidateType, remote: remoteType as CandidateType, protocol: protocol as CandidateProtocol };
+    } catch {
+      return null;
     }
   }
 
@@ -68,11 +144,15 @@ export class RtcSession {
     try {
       if (kind === 'ice') {
         const candidate = data as RTCIceCandidateInit;
+        countCandidate(this.diag.remote, summarizeCandidate(String(candidate?.candidate ?? '')));
         if (this.pc.remoteDescription) await this.pc.addIceCandidate(candidate);
         else this.pendingIce.push(candidate);
         return;
       }
       const description = data as RTCSessionDescriptionInit;
+      if ((kind === 'offer' && this.options.role === 'answerer') || (kind === 'answer' && this.options.role === 'offerer')) {
+        countSdpCandidates(this.diag.remote, String(description?.sdp ?? ''));
+      }
       if (kind === 'offer' && this.options.role === 'answerer') {
         await this.pc.setRemoteDescription(description);
         await this.flushIce();
@@ -116,6 +196,7 @@ export class RtcSession {
       }
     }
     this.pc.onicecandidate = this.pc.onconnectionstatechange = this.pc.ondatachannel = null;
+    this.pc.onicegatheringstatechange = this.pc.oniceconnectionstatechange = this.pc.onicecandidateerror = null;
     try {
       this.pc.close();
     } catch {
@@ -157,6 +238,7 @@ export class RtcSession {
 
   private handleConnectionState(): void {
     const state = this.pc.connectionState;
+    this.diag.connectionState = state;
     if (state === 'failed' || state === 'closed') {
       this.fail(`ice-${state}`);
     } else if (state === 'disconnected') {
