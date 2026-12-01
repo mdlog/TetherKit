@@ -62,25 +62,25 @@ Depends on `pairing-security`, which changes the same files. Order inside this s
     - _Requirements: 4.2, 12.2_
   - [ ] 3.7 **(owner)** On a real phone: aim in all four orientations, rotate during a hunt, and recenter.
 
-- [ ] 4. Fallback diagnostics
-  - [ ] 4.1 `summarizeCandidate()` (pure, privacy-safe) and `diagnostics.pbt.test.ts` (P18, first half).
+- [x] 4. Fallback diagnostics
+  - [x] 4.1 `summarizeCandidate()` (pure, privacy-safe) and `diagnostics.pbt.test.ts` (P18, first half).
     - _Requirements: 5.4, 11.1_
-  - [ ] 4.2 `RtcSession` instrumentation:
+  - [x] 4.2 `RtcSession` instrumentation:
     - the gathering state and time;
     - local and remote counts (from trickled candidates and the SDP);
     - `icecandidateerror` (code and URL only);
     - `iceConnectionState`;
     - `selectedPair()` through `getStats()`.
     - _Requirements: 5.1, 5.3_
-  - [ ] 4.3 Host:
+  - [x] 4.3 Host:
     - `LinkRecord`, `HostState.link` and `linkHistory` (5);
     - `decidedBy` and `afterMs`;
     - the ICE server counts;
     - the pair on P2P open.
     - _Requirements: 5.2, 5.3, 5.5_
-  - [ ] 4.4 Latency samples (60), `latencyStats` (p50, p95, min, n), and a reset on transport change.
+  - [x] 4.4 Latency samples (60), `latencyStats` (p50, p95, min, n), and a reset on transport change.
     - _Requirements: 6.3, 6.4_
-  - [ ] 4.5 The `TelemetryHud` "Link details" panel, with the hint rules from the design and unit tests for each rule.
+  - [x] 4.5 The `TelemetryHud` "Link details" panel, with the hint rules from the design and unit tests for each rule.
     - _Requirements: 6.1, 6.2, 6.5_
 
 - [ ] 5. ICE servers and TURN
@@ -103,26 +103,26 @@ Depends on `pairing-security`, which changes the same files. Order inside this s
     - _Requirements: 8.1_
 
 - [ ] 6. Acceptance
-  - [ ] 6.1 `e2e/tests/link.spec.ts` (`pnpm test:link`):
+  - [x] 6.1 `e2e/tests/link.spec.ts` (`pnpm test:link`):
     - NEXT during "Linking…" with P2P blocked arrives exactly once;
     - the queued and sent notices;
     - expiry with a short TTL;
     - the HUD fallback reason.
     - Add it to CI next to `test:layout` and `test:pairing`.
     - _Requirements: 12.3_
-  - [ ] 6.2 Show the same flow with the Playwright MCP, and save the screenshots of the phone while linking, the host after the link, and the HUD details.
+  - [x] 6.2 Show the same flow with the Playwright MCP, and save the screenshots of the phone while linking, the host after the link, and the HUD details.
     - _Requirements: 12.4_
-  - [ ] 6.3 `e2e/scripts/measure-latency.ts`.
+  - [x] 6.3 `e2e/scripts/measure-latency.ts`.
     - Measure the relay from Indonesia to US West against the production relay (two contexts on this machine, P2P blocked).
     - Measure the one-machine lower bounds: local P2P and a local relay.
     - _Requirements: 9.3, 12.5_
-  - [ ] 6.4 `docs/TESTING.md`:
+  - [x] 6.4 `docs/TESTING.md`:
     - the latency table (path, PRD target, p50, p95, setup, date, method), with only measured cells filled in and the owner's rows left empty;
     - the HUD measurement procedure;
     - the cause stated for any missed target.
     - _Requirements: 9.1–9.5_
-  - [ ] 6.5 `pnpm typecheck && pnpm test && pnpm build && pnpm size && pnpm test:layout && pnpm test:link` all green. Record the core and react sizes before and after.
+  - [x] 6.5 `pnpm typecheck && pnpm test && pnpm build && pnpm size && pnpm test:layout && pnpm test:link` all green. Record the core and react sizes before and after.
     - _Requirements: 10.4, 12.1, 12.2_
   - [ ] 6.6 **(owner)** Fill in the real-device latency rows: P2P on the same Wi-Fi, and the relay over 4G/5G.
     - _Requirements: 9.3_
-  - [ ] 6.7 Update `.kiro/steering/project-status.md`.
+  - [x] 6.7 Update `.kiro/steering/project-status.md`.

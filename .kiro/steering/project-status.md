@@ -10,7 +10,7 @@ Last updated: **2026-12-01 (WITA)**. Deadline: **Fri Dec 4, 2026, 2:00 PM PT = S
 | --- | --- |
 | Code: core, relay, tether-deck, phantom-beam | `main` at `7a275a1` and later. 122 unit/property tests (core 32, relay 84, game 6), two Playwright suites (`test:layout`, `test:pairing`), typecheck and builds green in CI (`.github/workflows/ci.yml`). Core 13.2 KB gzip |
 | Phone layout | **Done in Kiro, test-first** (plan step 1). `pnpm test:layout`: red 6/30 → green 30/30 (`docs/layout-guard-red.txt`, `-green.txt`). `check-phone-layout` hook. Design review in `docs/DESIGN_REVIEW.md` |
-| Specs | `pairing-security` **implemented and deployed** (tasks 1–10, 12, 13; 11.1–11.2 deferred). Not implemented: `controller-reliability` (step 3), `tetherkit-mcp` (step 4), `tetherkit-starter` |
+| Specs | `pairing-security` **implemented and deployed** (tasks 1–10, 12, 13; 11.1–11.2 deferred). `controller-reliability` **implemented on branch `controller-reliability`, not merged or deployed** (owner tasks 3.7, 5.5, 6.6 open). Not implemented: `tetherkit-mcp` (step 4), `tetherkit-starter` |
 | Playtester agent | **Done** (plan step 5). `.kiro/agents/playtester.json` (universal format, validated). `pnpm playtest <app>` runs it headless via Kiro CLI. Reports in `docs/playtests/`; comparison in `docs/KIRO_CLI_VS_IDE.md` |
 | Workspace MCP config | **Missing.** `.kiro/settings/mcp.json` (Playwright, later `tetherkit`) is blocked for the agent by a permission rule. The owner must add it |
 | Public GitHub repo | Done: https://github.com/mdlog/TetherKit (MIT detected, `/.kiro` visible) |
@@ -22,6 +22,14 @@ Last updated: **2026-12-01 (WITA)**. Deadline: **Fri Dec 4, 2026, 2:00 PM PT = S
 | Devpost form | **Not submitted** |
 
 ## Session log (newest first)
+
+- **2026-12-01, outside Kiro (Claude Code), `controller-reliability`:** implemented Kiro's tasks.md on branch `controller-reliability` (not merged, not deployed):
+  - queued actions while linking, `ActionButton`/`LinkNotice`, and the stuck `RATE_LIMITED` phone (task 2.7, added);
+  - screen-angle-aware pointing (P17) and landscape layouts for both controllers;
+  - ICE diagnostics, the link record and the HUD's **details** panel with a plain-words hint;
+  - strict `VITE_ICE_SERVERS` parsing (P18), and relay-minted short-lived TURN (Cloudflare or coturn) sent with `room_created`/`joined`;
+  - `pnpm test:link` (queued tap delivered once; queued tap expires) in CI, `e2e/scripts/measure-latency.ts`, and the latency table in `docs/TESTING.md`.
+  - Owner tasks left: 3.7 (try landscape on a real phone), 5.5 (create the TURN key and set the relay variables), 6.6 (real-device latency rows).
 
 - **2026-12-01, outside Kiro (Claude Code, after the Kiro credits ran out):**
   - **`pairing-security` implemented** from Kiro's tasks.md, branch `pairing-security`, PR #1, fast-forwarded to `main` (`7a275a1`):
@@ -55,13 +63,13 @@ Last updated: **2026-12-01 (WITA)**. Deadline: **Fri Dec 4, 2026, 2:00 PM PT = S
 | ~~P0~~ | ~~The QR token can be reused~~ **Fixed and deployed** (`7a275a1`): single-use pairing; production `test:pairing` and probe PASS | 2 |
 | ~~P0~~ | ~~The "one-time token" claim is false~~ **Fixed**: README, DEVPOST, ARCHITECTURE and the deck slide describe single-use pairing | 2 |
 | P0 | No demo video yet | Recorded outside Kiro; script in step 9 |
-| P1 | A button pressed while the phone shows "Linking…" is lost silently (seen on the relay path) | 3 (`controller-reliability`) |
+| ~~P1~~ | ~~A button pressed while the phone shows "Linking…" is lost silently~~ **Fixed on the branch**: queued and sent once, or reported as not sent after 6 s (`pnpm test:link`) | 3 |
 | ~~P1~~ | ~~The relay rate limit can be bypassed with spoofed headers~~ **Fixed and deployed**: production probe, 40 forged connections → 27 accepted, 13 refused (3 used by the pairing check) | 2 |
 | ~~P1~~ | ~~No relay tests, no CI~~ **Fixed**: 84 relay tests, `test:pairing`, CI on every push and PR. Some older browser results are still manual (`docs/TESTING.md`; tasks 11.1–11.2 deferred) | 2 |
-| P1 | Real-device testing incomplete (Android haptics, iPhone Safari, 4G/5G relay path), and no screen-orientation handling | 3, plus the user's own device tests |
-| P1 | Relay latency from Indonesia is about 266 ms one way via Railway, against the PRD target of 110 ms | 3; record the video on P2P |
+| P1 | Real-device testing incomplete (Android haptics, iPhone Safari, 4G/5G relay path). Screen orientation is now handled on the branch (P17, landscape layouts, 63/63 layout cells) | the user's own device tests |
+| P1 | Relay latency from Indonesia is about 266 ms one way via Railway, against the PRD target of 110 ms. Physics, not code: see `docs/TESTING.md`, Latency. The branch adds relay-minted TURN, which the owner must switch on (task 5.5) | 5.5; record the video on P2P |
 | P2 | Three r187 warns "PCFSoftShadowMap has been removed" (`phantom-beam/src/host/CorridorEngine.ts:102`), so soft shadows fall back to PCF. Found by the playtester | 8 |
-| P1 | A phone that gets `RATE_LIMITED` on `join_room` stays stuck: no retry and no Connect button (`controller.ts`). At a venue, the audience and the presenter can share one NAT address | 3 (`controller-reliability`) |
+| ~~P1~~ | ~~A phone that gets `RATE_LIMITED` on `join_room` stays stuck~~ **Fixed on the branch** (task 2.7): it says so and retries after at least 5 s | 3 |
 | P2 | "Pair a different phone" fails silently when signaling is down. A `RATE_LIMITED` reply to `reopen_pairing` drops the host's signaling. The refusal count is lost on a host reload | `pairing-security` follow-up |
 | P2 | Test gaps found in review: malformed `token`/`resume` over the wire, `reopen_pairing` from a non-host, no TTL step in the model test, the vacuous "never collides" test. Also a wrong comment on `room_created.token` in `signal-types.ts`, and `/healthz` reports no version | `pairing-security` follow-up |
 | P2 | 9 remaining phone design issues (tap targets under 44 px on tether-deck, 8.8 px stat labels, and so on) | `docs/DESIGN_REVIEW.md`, step 8 |

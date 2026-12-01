@@ -7,17 +7,22 @@ CI (`.github/workflows/ci.yml`) runs `pnpm install --frozen-lockfile`, `typechec
 ## Automated
 
 ```bash
-pnpm test           # 32 core tests (P1–P11 + host pairing states) + 84 relay tests (P12–P15 and examples) + 6 game-rule tests
+pnpm test           # 118 core tests (P1–P11, P16–P18, host and controller link) + 103 relay tests (P12–P15, TURN, examples) + 6 game-rule tests
 pnpm typecheck      # all 5 packages (core, relay, both apps, e2e)
 pnpm build          # production builds + core bundle budget (fails above 25 KB gzip)
-pnpm size           # core 13.2 KB gzip against the 25 KB budget
+pnpm size           # core 16.2 KB gzip against the 25 KB budget
 pnpm test:layout    # Playwright: phone layout at nine sizes, six upright and three sideways (below)
 pnpm test:pairing   # Playwright: single-use pairing end to end (below)
+pnpm test:link      # Playwright: taps made while linking, delivered once or expired, and the HUD's Link details (below)
+pnpm --filter e2e measure:latency …   # latency numbers for the table below (not a test)
 ```
 
 | Suite | Properties |
 | --- | --- |
-| `tetherkit-core/tests/sensor-math.pbt.test.ts` | P1 angle wrapping, P2 calibration identity, P3 output clamp (NaN/∞ inputs), P4 no jump across 0/360, P11 One Euro filter (bounded, settles, less lag than the old EMA) |
+| `tetherkit-core/tests/sensor-math.pbt.test.ts` | P1 angle wrapping, P2 calibration identity (for every screen angle, and after the angle changes), P3 output clamp (NaN/∞ inputs), P4 no jump across 0/360, P11 One Euro filter (bounded, settles, less lag than the old EMA), P17 pointing follows the screen angle (0/90/180/270) |
+| `tetherkit-core/tests/action-queue.pbt.test.ts` | P16 queued actions: order kept, never delivered twice, never after expiry, bounded, every action resolved exactly once (`fc.commands` with a flaky link) |
+| `tetherkit-core/tests/diagnostics.pbt.test.ts` | P18 candidate summaries never contain an address, port or `.local` name; `parseIceServers` never throws and returns only valid servers, with one warning for a bad config |
+| `tetherkit-core/tests/{controller-link,host-link,rtc-diagnostics,link-details,latency,screen-angle,controller-orientation,rotate-hint}.test.ts` | The phone's queue and notices, the `RATE_LIMITED` retry, the host's link record and latency samples, ICE diagnostics with a fake peer connection, the Link details text and hints, relay-issued ICE servers, the screen-angle watcher, `RotateHint` CSS |
 | `tetherkit-core/tests/protocol.pbt.test.ts` | P5 sensor round-trip, P6 decoder robustness (2000 runs), P7 normalization stability, P8 monotonic seq guard |
 | `tetherkit-core/tests/feedback.pbt.test.ts` | P9 vibration sanitizer, P10 throttle interval + heartbeat |
 | `tetherkit-core/tests/host.test.ts` | The host's pairing states driven with a fake signaling socket: open, claimed, reopened, resumed with and without a saved token, and a relay from before single-use pairing (the QR still shows) |
@@ -26,7 +31,8 @@ pnpm test:pairing   # Playwright: single-use pairing end to end (below)
 | `signaling-relay/tests/client-ip.pbt.test.ts` | P15 the rate-limit address can't be forged: any header prefix, every client IP mode (1000 runs each) |
 | `signaling-relay/tests/room-manager.test.ts` | One example per row of the join decision table, host resume, the 30 s host grace, the 15 min expiry, signaling keepalives keeping a paired room alive through a 20-minute P2P talk, the retired-code cap, hashed secrets |
 | `signaling-relay/tests/relay.test.ts` | Real sockets on a random port: `/healthz`, the origin check, the 4096-character frame cap, the 12 KB signal cap, claim → refuse → reopen over the wire, and **40 connections with forged `X-Forwarded-For` / `X-Real-IP` / `Fly-Client-IP` headers in each client IP mode: connections 31–40 get HTTP 429** |
-| `signaling-relay/tests/{client-ip,config,rate-limiter}.test.ts` | Client IP examples and the IPv6 /64 key, config validation (`TRUST_PROXY` alone refuses to start), sliding window and token bucket with a fake clock |
+| `signaling-relay/tests/{client-ip,config,rate-limiter}.test.ts` | Client IP examples and the IPv6 /64 key, config validation (`TRUST_PROXY` alone refuses to start; a bad `TURN_*` turns TURN off with a warning that names no secret), sliding window and token bucket with a fake clock |
+| `signaling-relay/tests/turn.test.ts` | TURN minting with a mocked `fetch`: Cloudflare request shape, port-53 filter, coturn HMAC credential, per-room cache and refresh, one request for concurrent asks, 2 s timeout, error status and failure logged without the token or secret |
 
 Three properties include **non-vacuity guards**: they assert that the random inputs really exercised the interesting case (throttle repeat sends, ghost banishes, and for P12–P14 claims, `ROOM_CLAIMED`, `BAD_TOKEN`, resume admits, reopens and retired-code refusals). The first version of the game property passed while never banishing a single ghost. See `docs/KIRO_WRITEUP.md`.
 
@@ -44,6 +50,15 @@ Playwright (`e2e/tests/pairing.spec.ts`) starts the relay and the apps on free p
 4. "Pair a different phone" → confirm: the first phone shows "The desktop paired a different phone…", a new phone links with the new QR, and the old QR gets "Room not found or expired" while the host shows the refusal.
 
 Every e2e spec fails on any uncaught page error or console error (`e2e/src/fixtures.ts`). Result: 1 passed in about 8 s.
+
+## Taps while linking (`pnpm test:link`)
+
+`e2e/tests/link.spec.ts` runs tether-deck with P2P blocked on the phone, so the link has to fall back to the relay:
+1. NEXT tapped while the phone shows LINKING… is queued ("Linking… 1 tap queued"), is sent once when the relay link comes up ("Sent 1 queued tap"), and moves the desktop exactly one slide. HOLD TO LASER is disabled until then.
+2. Within 1 s of the fallback, the desktop's **details** says `RELAY: <reason> (decided by desktop|phone)`.
+3. With every relay frame also dropped, the queued tap expires after the real 6 s TTL ("1 tap was not sent: the link took too long"), and the desktop never moves. A 60 s TTL mutant fails this test.
+
+Each run saves `link-phone-queued.png`, `link-host-details.png` and `link-phone-expired.png` to `e2e/screenshots/` (git-ignored). Result: 2 passed in about 10 s.
 
 ## Browser checks with a repo command
 
@@ -128,6 +143,47 @@ Playwright (`e2e/`) starts the relay and both apps on free ports, pairs a mobile
 | After the fix | 30/30 cells ok in 26.4 s ([`layout-guard-green.txt`](layout-guard-green.txt)) |
 | Sideways sizes, deck inspector and phantom result added, before the landscape CSS (controller-reliability) | 58/63 cells ok. The deck overlapped its notes and hid NEXT and ZOOM +; the phantom hunt scrolled at 640×360 ([`layout-landscape-red.txt`](layout-landscape-red.txt)) |
 | After the landscape layouts | 63/63 cells ok in 68.4 s; most of the time is the full 60 s hunt ([`layout-landscape-green.txt`](layout-landscape-green.txt)) |
+
+## Latency (controller-reliability Req 9)
+
+One-way latency is what the desktop HUD shows. Once a second, the desktop sends a ping over the link's control channel (the reliable DataChannel on P2P, a `relay_frame` on RELAY). The phone answers at once, and the latency is half the round trip. **details** in the HUD shows the nearest-rank p50 and p95 of the last 60 pings, plus the fastest one (`min`).
+
+| Path | PRD target | p50 | p95 | Setup | Date | Method |
+| --- | --- | --- | --- | --- | --- | --- |
+| P2P, real phone on the same Wi-Fi | ≤ 35 ms | *owner* | *owner* | | | HUD procedure below |
+| Relay, real phone on 4G/5G | ≤ 110 ms | *owner* | *owner* | | | HUD procedure below |
+| Relay from Indonesia to US West (production relay) | ≤ 110 ms | — | — | not measured yet (see below) |  | `measure:latency relay --url …` |
+| *Lower bound:* P2P on one machine | — | 2.6 ms | 3.2 ms | tether-deck and a headless phone in Chrome on one Linux machine, local relay, link `P2P · direct (host ↔ host, udp)` | 2026-12-01 | `pnpm --filter e2e measure:latency app`: the HUD reading after 60 s still (n = 60) |
+| *Lower bound:* relay on one machine, through the apps | — | 2.6 ms | 3.3 ms | as above, P2P blocked on the phone, link `RELAY: P2P timed out after 4.0 s (decided by desktop)` | 2026-12-01 | `pnpm --filter e2e measure:latency app --block-p2p` (n = 60) |
+| *Lower bound:* relay on one machine, protocol only | — | 0.4 ms | 0.5 ms | two WebSocket clients and a relay in one Node process, no browsers | 2026-12-01 | `pnpm --filter e2e measure:latency relay`: 1 ping/s as `relay_frame`, RTT/2 (n = 60) |
+
+The lower-bound rows run both ends on one machine. Through the apps, P2P and the relay both come to a p50 of 2.6 ms, against 0.4 ms for the bare relay protocol. So the browsers and the app add about 2 ms on top of the network. These rows are not what a phone gets. Only the rows marked *owner* need a real phone.
+
+**The production row is not measured yet.** The agent's run against the production relay was blocked by its permission mode, so the owner runs it from this machine:
+
+```bash
+pnpm --filter e2e measure:latency relay --url wss://relay-production-87ec0386.up.railway.app/tether-signal --origin https://tetherkit.pages.dev
+```
+
+It opens two connections and one room for about a minute. Expect a miss: an earlier HUD reading (before this method existed) showed about 266 ms. With the relay in US West, every frame between a phone and a desktop in Indonesia crosses the Pacific twice in each direction, so no code change can bring this row under 110 ms. TURN on Cloudflare's anycast network keeps the hop in the region instead (`docs/DEPLOYMENT.md`, TURN; design decision D4).
+
+**Measuring from the HUD (real devices):**
+1. Link the phone, then note the network: Wi-Fi or 4G/5G, and where the relay runs.
+2. Hold the phone still for 60 s. The HUD keeps the last 60 pings, and changing the transport starts over.
+3. Click **details** in the desktop HUD.
+4. Read **Latency**: `p50 · p95 · min (n = …)`. Use it only when n is 60.
+5. Note the **Transport** row: `P2P · direct (…)`, `P2P · via TURN (…)` or `RELAY: <reason>`. On P2P it also gives the pair types (for example `srflx ↔ host`). Add the date, then fill in a row above.
+
+## Bundle size (controller-reliability Req 10.4)
+
+`pnpm size` (esbuild, minified, gzip level 9). "Before" is `main` at `c08782a`, where this branch starts.
+
+| Entry | Before | After | Change |
+| --- | --- | --- | --- |
+| `tetherkit-core` (budget 25 KB gzip) | 41.9 KB min / 13.2 KB gzip | 51.3 KB min / 16.2 KB gzip | +3.0 KB gzip |
+| `tetherkit-core/react` (core + QR encoder, React external) | 79.7 KB min / 25.9 KB gzip | 94.6 KB min / 31.6 KB gzip | +5.7 KB gzip |
+
+The design estimated about 1.4 KB for the core. The measured 3.0 KB also includes the host's link record and the TURN merge. The core stays well under the 25 KB budget.
 
 ## Manual device matrix (to do on real hardware before the deadline)
 

@@ -9,11 +9,15 @@
     "test:layout": "playwright test tests/layout.spec.ts",
     "typecheck": "tsc -p tsconfig.json",
     "test:pairing": "playwright test tests/pairing.spec.ts",
-    "test:link": "playwright test tests/link.spec.ts"
+    "test:link": "playwright test tests/link.spec.ts",
+    "measure:latency": "tsx scripts/measure-latency.ts"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.1",
     "@types/node": "^22.10.0",
-    "typescript": "~5.9.3"
+    "@types/ws": "^8.18.2",
+    "tsx": "^4.23.15",
+    "typescript": "~5.9.3",
+    "ws": "^8.23.0"
   }
 }

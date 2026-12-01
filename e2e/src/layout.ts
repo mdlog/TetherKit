@@ -173,6 +173,20 @@ export async function reopenPairing(host: { page: Page; room: HostRoom }, app: s
   return readOpenRoom(host.page, app, host.room.roomId);
 }
 
+/**
+ * Replaces RTCPeerConnection with one that has no ICE servers and accepts only relay candidates,
+ * so no candidate pair can form. A string, not a function: a function is serialized after the
+ * TypeScript transform, and tsx (esbuild) adds a `__name` helper that does not exist in the page.
+ */
+const BLOCK_P2P = `(() => {
+  const Original = window.RTCPeerConnection;
+  const Blocked = function (config) {
+    return new Original({ ...(config || {}), iceServers: [], iceTransportPolicy: 'relay' });
+  };
+  Blocked.prototype = Original.prototype;
+  window.RTCPeerConnection = Blocked;
+})();`;
+
 /** Phone browser context. `blockP2P` removes ICE candidates so the link must fall back to the relay. */
 export async function openPhone(browser: Browser, options: { blockP2P?: boolean } = {}): Promise<Page> {
   const context = await browser.newContext({
@@ -181,16 +195,7 @@ export async function openPhone(browser: Browser, options: { blockP2P?: boolean 
     hasTouch: true,
     deviceScaleFactor: 2,
   });
-  if (options.blockP2P) {
-    await context.addInitScript(() => {
-      const Original = window.RTCPeerConnection;
-      const Blocked = function (this: unknown, config?: RTCConfiguration) {
-        return new Original({ ...(config ?? {}), iceServers: [], iceTransportPolicy: 'relay' });
-      } as unknown as typeof RTCPeerConnection;
-      Blocked.prototype = Original.prototype;
-      window.RTCPeerConnection = Blocked;
-    });
-  }
+  if (options.blockP2P) await context.addInitScript({ content: BLOCK_P2P });
   return context.newPage();
 }
 

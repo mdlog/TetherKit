@@ -1,4 +1,5 @@
 import { defineConfig } from '@playwright/test';
+import { CHROME_ARGS } from './src/chrome-args';
 
 /**
  * Uses the installed Google Chrome by default (no browser download).
@@ -19,15 +20,6 @@ export default defineConfig({
   reporter: [['list'], ['./src/layout-reporter.ts']],
   use: {
     ...(channel === 'bundled' ? {} : { channel }),
-    launchOptions: {
-      // Software WebGL for the phantom-beam corridor in headless Chrome.
-      // WebRtcHideLocalIpsWithMdns off: P2P host candidates work on runners without mDNS.
-      args: [
-        '--enable-unsafe-swiftshader',
-        '--use-angle=swiftshader',
-        '--autoplay-policy=no-user-gesture-required',
-        '--disable-features=WebRtcHideLocalIpsWithMdns',
-      ],
-    },
+    launchOptions: { args: CHROME_ARGS },
   },
 });

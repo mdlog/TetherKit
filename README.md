@@ -38,8 +38,12 @@ TetherKit is a lean, MIT-licensed skeleton (`tetherkit-core`) plus two very diff
   - If WebRTC doesn't connect within 4 s, traffic goes through the WebSocket relay.
   - If the gyro permission is denied, or the page runs in an in-app browser, the touch trackpad takes over.
   - If the phone has no vibration API (iOS), a Web Audio click and an edge glow stand in for it.
+  - A button pressed while the phone is still linking is queued and sent once when the link comes up, or reported as not sent after 6 s. The phone says which (`ActionButton`, `LinkNotice`).
+  - For networks where P2P fails, the relay can mint short-lived TURN credentials per room (Cloudflare Realtime TURN or coturn), so no TURN secret ships in the app bundle ([docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#optional-turn)).
+- **The desktop explains its link.** **details** in the HUD shows the transport and why it was chosen. For a relay link, that is the fallback reason, who decided it and after how long, the ICE state, the candidate types on each side, ICE errors and a plain-words hint (for example "probably a strict NAT, add TURN"). For a P2P link, it is the selected pair ("direct" or "via TURN"). It also shows the latency p50 and p95 over the last 60 pings. No IP address is shown or stored.
+- **Turn the phone sideways.** Pointing follows the screen's orientation, so a phone held in landscape still moves the cursor the way you turn it. Both controllers have two-column landscape layouts; `RotateHint` is available for apps that need portrait.
 - **Sensor math:** pointing is computed from the device's direction vector, not raw Euler angles, so steep tilts don't flip. Deltas are wrapped to ±180°, then smoothed by an adaptive One Euro filter: steady when your hand is still, nearly lag-free when you turn fast. **Recenter** stores your comfortable pose as zero, and in 3D mode every ORBIT grab re-zeroes automatically.
-- **Measured locally** (Chrome, same machine): one-way latency of about 1–3 ms on P2P and relay, and a forced ICE failure falls back to RELAY in about 4.9 s. Core bundle: **13.2 KB gzip** (budget 25 KB).
+- **Measured locally** (Chrome, same machine): one-way latency of about 1–3 ms on P2P and relay, and a forced ICE failure falls back to RELAY in about 4.9 s. Core bundle: **16.2 KB gzip** (budget 25 KB).
 
 ## Quick start
 
@@ -158,7 +162,7 @@ Details are in [docs/KIRO_WRITEUP.md](docs/KIRO_WRITEUP.md).
 
 **Work done outside Kiro.** The Kiroween Kiro credits ran out on 2026-12-01. The rest of the work was done in Claude Code, and the git history shows each commit:
 - the deployment (Railway relay, Cloudflare Pages);
-- the `pairing-security` spec. Kiro wrote its requirements, design and task list; Claude Code then implemented the tasks and kept the protocol spec in sync.
+- the `pairing-security` and `controller-reliability` specs. Kiro wrote their requirements, designs and task lists; Claude Code then implemented the tasks and kept the protocol spec in sync.
 
 ## License
 

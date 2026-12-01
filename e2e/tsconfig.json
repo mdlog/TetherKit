@@ -4,5 +4,5 @@
     "types": ["node"],
     "jsx": "preserve"
   },
-  "include": ["*.ts", "src", "tests"]
+  "include": ["*.ts", "src", "tests", "scripts"]
 }
