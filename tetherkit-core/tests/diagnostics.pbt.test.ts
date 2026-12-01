@@ -1,9 +1,11 @@
 /**
- * Link diagnostics stay privacy-safe (controller-reliability Req 5.4): P18, first half.
+ * P18 (controller-reliability Req 5.4, 7.2): link diagnostics stay privacy-safe, and the ICE
+ * server parser is total and strict.
  * Spec: .kiro/specs/controller-reliability/design.md — Correctness properties, P18.
  */
 import fc from 'fast-check';
-import { describe, expect, it } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
+import { parseIceServers, validateIceServers } from '../src/config';
 import { countCandidate, countSdpCandidates, emptyCounts, summarizeCandidate } from '../src/transport/diagnostics';
 
 const TYPES = ['host', 'srflx', 'prflx', 'relay'] as const;
@@ -100,5 +102,123 @@ describe('candidate examples', () => {
     const counts = emptyCounts();
     countSdpCandidates(counts, sdp);
     expect(counts).toEqual({ host: 2, srflx: 1, prflx: 0, relay: 0, udp: 2, tcp: 1, mdns: 1 });
+  });
+});
+
+// ---- P18, second half: parseIceServers --------------------------------------------------
+
+const URL_RE = /^(stun|turn|turns):/;
+
+/** The Req 7.2 rules, checked on the parser's output. */
+function expectValid(servers: RTCIceServer[]): void {
+  for (const server of servers) {
+    expect(Object.keys(server).every((k) => ['urls', 'username', 'credential'].includes(k))).toBe(true);
+    const urls = Array.isArray(server.urls) ? server.urls : [server.urls];
+    expect(urls.length).toBeGreaterThan(0);
+    expect(urls.length).toBeLessThanOrEqual(10);
+    for (const url of urls) {
+      expect(typeof url).toBe('string');
+      expect(url.length).toBeLessThanOrEqual(256);
+      expect(url).toMatch(URL_RE);
+    }
+    for (const field of ['username', 'credential'] as const) {
+      if (field in server) {
+        expect(typeof server[field]).toBe('string');
+        expect((server[field] as string).length).toBeLessThanOrEqual(512);
+      }
+    }
+  }
+}
+
+const goodUrl = fc
+  .tuple(fc.constantFrom('stun:', 'turn:', 'turns:'), fc.domain(), fc.integer({ min: 1, max: 65535 }), fc.constantFrom('', '?transport=udp', '?transport=tcp'))
+  .map(([scheme, host, port, query]) => `${scheme}${host}:${port}${query}`);
+const goodServer = fc.record(
+  {
+    urls: fc.oneof(goodUrl, fc.array(goodUrl, { minLength: 1, maxLength: 10 })),
+    username: fc.string({ maxLength: 512 }),
+    credential: fc.string({ maxLength: 512 }),
+    credentialType: fc.constant('password'),
+  },
+  { requiredKeys: ['urls'] },
+);
+// One bad field is enough to reject the whole list.
+const badServer = fc.oneof(
+  fc.constant(null),
+  fc.string(),
+  fc.record({ urls: fc.constantFrom('http://evil.example', 'stun', '', 'javascript:alert(1)') }),
+  fc.record({ urls: fc.constant([]) }),
+  fc.record({ urls: fc.array(goodUrl, { minLength: 11, maxLength: 12 }) }),
+  fc.record({ urls: goodUrl.map((u) => u + 'x'.repeat(260)) }),
+  fc.record({ urls: goodUrl, username: fc.integer() }),
+  fc.record({ urls: goodUrl, credential: fc.string({ minLength: 513, maxLength: 600 }) }),
+  fc.record({ username: fc.string() }),
+);
+
+const seen = { valid: 0, rejected: 0 };
+afterAll(() => {
+  // Non-vacuity: both outcomes happen.
+  expect(seen.valid).toBeGreaterThan(0);
+  expect(seen.rejected).toBeGreaterThan(0);
+});
+
+describe('P18 parseIceServers is total and strict (second half)', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('never throws for any JSON, and returns undefined or servers that satisfy Req 7.2', () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    fc.assert(
+      fc.property(fc.oneof(fc.json(), fc.jsonValue().map((v) => JSON.stringify(v)), fc.string()), (json) => {
+        const out = parseIceServers(json);
+        if (out === undefined) return;
+        expectValid(out);
+      }),
+      { numRuns: 1000 },
+    );
+  });
+
+  it('keeps valid servers, dropping fields other than urls, username and credential', () => {
+    fc.assert(
+      fc.property(fc.array(goodServer, { maxLength: 5 }), (servers) => {
+        const out = parseIceServers(JSON.stringify(servers));
+        seen.valid++;
+        expect(out).toEqual(servers.map(({ credentialType: _drop, ...keep }) => keep));
+        expectValid(out!);
+      }),
+    );
+  });
+
+  it('rejects the whole list, with one warning, when any entry is invalid', () => {
+    fc.assert(
+      fc.property(fc.array(goodServer, { maxLength: 3 }), badServer, fc.nat(), (good, bad, at) => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const list: unknown[] = [...good];
+        list.splice(at % (good.length + 1), 0, bad);
+        expect(parseIceServers(JSON.stringify(list))).toBeUndefined();
+        expect(warn).toHaveBeenCalledTimes(1);
+        warn.mockRestore();
+        seen.rejected++;
+      }),
+    );
+  });
+
+  it('is quiet for an unset value, and warns once for JSON that is not a list', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    expect(parseIceServers(undefined)).toBeUndefined();
+    expect(parseIceServers('')).toBeUndefined();
+    expect(warn).not.toHaveBeenCalled();
+    expect(parseIceServers('{"urls":"stun:a.example:3478"}')).toBeUndefined();
+    expect(parseIceServers('not json')).toBeUndefined();
+    expect(warn).toHaveBeenCalledTimes(2);
+  });
+
+  it('validates already-parsed values the same way (relay-issued servers)', () => {
+    expect(validateIceServers([{ urls: 'turn:t.example:3478', username: 'u', credential: 'c', extra: 1 }])).toEqual([
+      { urls: 'turn:t.example:3478', username: 'u', credential: 'c' },
+    ]);
+    expect(validateIceServers('stun:a')).toBeUndefined();
+    expect(validateIceServers(undefined)).toBeUndefined();
   });
 });
