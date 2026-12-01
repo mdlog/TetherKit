@@ -71,8 +71,12 @@ The Host tracks two sources, `remote` (P2P or relay) and `emulator`. A `hello` a
 
 ### Signaling contract (`transport/signal-types.ts`)
 
-Client → server: `register_host {app, resume?}`, `join_room {roomId, token?}`, `signal_offer|signal_answer|signal_ice {data}`, `use_relay {reason?}`, `relay_frame {ch, d}`, `ping`.
-Server → client: `room_created`, `joined`, `peer_ready`, `peer_left {role}`, forwarded signals, `use_relay`, `relay_frame`, `pong`, `error {code, message}`.
+Client → server: `register_host {app, resume?: {roomId, hostKey}}`, `join_room {roomId, token?, resume?}`, `reopen_pairing` (host only), `signal_offer|signal_answer|signal_ice {data}`, `use_relay {reason?}`, `relay_frame {ch, d}`, `ping`.
+Server → client: `room_created {roomId, hostKey, token?, app, resumed, ttlSec, pairing}`, `joined {roomId, app, resume?}`, `pairing_opened {roomId, token}`, `pairing_claimed`, `pairing_refused {reason: 'claimed' | 'bad_token' | 'retired_code'}`, `peer_ready`, `peer_left {role}`, forwarded signals, `use_relay`, `relay_frame`, `pong`, `error {code, message}`.
+
+Error codes add `ROOM_CLAIMED` (the room already has its phone) and `UNPAIRED` (the host paired a different phone). `ROOM_FULL` is no longer sent but stays in the union for old relays.
+
+Pairing is single-use: the first join of a pairing window claims the room and gets a resume secret; afterwards only that secret admits anyone. The full decision table, threat model and compatibility matrix are in `.kiro/specs/pairing-security/design.md`.
 
 ## Data Models
 
@@ -90,7 +94,7 @@ Server → client: `room_created`, `joined`, `peer_ready`, `peer_left {role}`, f
 
 ## Correctness Properties
 
-*A property is a characteristic that should hold for all valid executions. Each one below is implemented with fast-check in `tetherkit-core/tests`.*
+*A property is a characteristic that should hold for all valid executions. Each one below is implemented with fast-check in the test file named in its row.*
 
 | # | Property | Validates | Test file |
 | --- | --- | --- | --- |
@@ -105,18 +109,27 @@ Server → client: `room_created`, `joined`, `peer_ready`, `peer_left {role}`, f
 | P9 | **Vibration sanitizer**: output ≤ 10 integer entries in [0, 1000] with sum ≤ 10 000, idempotent, valid patterns unchanged | 8.1 | feedback |
 | P10 | **Feedback throttle**: accepted offers are ≥ 66 ms apart, and a 60 Hz caller always gets a send within heartbeat + 1 frame | 8.4 | feedback |
 | P11 | **One Euro filter**: the output stays within the range of its inputs for any timestamps (NaN, duplicate, backwards), settles on a held value within 1 s, and lags a fast turn (≥ 1.5 units/s) less than the old EMA | 5.3, 5.4 | sensor-math |
+| P12 | **Single-use pairing**: in any random sequence of joins (current or old token, code only, guessed tokens), disconnects, host reloads and reopens, each pairing window admits at most one device by claim; after the claim only that device's resume secret admits anyone | 1.4, 1.5 | `signaling-relay/tests/pairing.pbt.test.ts` |
+| P13 | **Resume secret binds to its device**: tokens, host keys, codes, revoked secrets, other rooms' secrets and random strings never admit to a claimed room | 1.3, 1.5 | `signaling-relay/tests/pairing.pbt.test.ts` |
+| P14 | **Reopen invalidates**: after `reopen_pairing` the old code gives `ROOM_NOT_FOUND`, the old token with the new code gives `BAD_TOKEN`, the revoked secret never admits, and the attached phone got `UNPAIRED` | 1.6, 1.7 | `signaling-relay/tests/pairing.pbt.test.ts` |
+| P15 | **Client IP**: for any client-controlled prefix followed by `n` proxy-appended addresses, `x-forwarded-for` with `n` hops derives the first appended address; `x-real-ip` and `fly-client-ip` derive their header whatever else is sent; `socket` always derives the socket address; the result is always a valid IP | 10.2 | `signaling-relay/tests/client-ip.pbt.test.ts` |
+
+P12–P15 were added on 2026-12-01 from the pairing-security spec. P1–P11 live in `tetherkit-core/tests`, P12–P15 in `signaling-relay/tests`.
 
 ## Error Handling
 
 - Malformed or oversized messages are dropped (`decodeMessage` → null). The relay answers `BAD_MESSAGE`.
 - WebRTC setup errors → relay. ICE `failed`, or `disconnected` for more than 2.5 s → relay.
-- Signaling socket loss: the Host reconnects with exponential backoff (1→10 s) and resumes the room. The Controller reconnects (1→8 s) with its token, and again immediately on `visibilitychange → visible`.
-- Fatal relay errors stop Controller reconnects and show a human-readable message on the connect screen.
+- Signaling socket loss: the Host reconnects with exponential backoff (1→10 s) and resumes the room with its host key. The Controller reconnects (1→8 s) with its resume secret (kept in `sessionStorage` under `tetherkit:pair:<roomId>`, and in memory), and again immediately on `visibilitychange → visible`.
+- Fatal relay errors (`ROOM_NOT_FOUND`, `BAD_TOKEN`, `ROOM_CLAIMED`, `UNPAIRED`, `REPLACED`, `ROOM_EXPIRED`) stop Controller reconnects and show a human-readable message on the connect screen. `UNPAIRED`, `ROOM_NOT_FOUND` and `ROOM_EXPIRED` also delete the stored resume secret.
 - Wake Lock, Vibration and Battery APIs are best-effort and never throw into app code.
 
 ## Testing Strategy
 
 - **Property-based tests** (fast-check, ≥ 100 runs, 2000 for decoder and sanitizer): P1–P11. They run on every save of `tetherkit-core/src/{protocol,sensors,feedback}` through the `run-core-pbt-on-edit` hook.
+- **Relay suite** (`pnpm test`, `signaling-relay/tests`): P12–P14 as one model-based `fc.commands` test (≥ 200 runs, with counters that prove claims, refusals and reopens happened), P15, room-manager examples for each decision-table row, the rate limiter, config, and a socket-level test on a random port (origin check, frame cap, `/healthz`, claim → refuse → reopen, and 40 spoofed connections per client IP mode, where 31–40 get HTTP 429).
+- **Pairing end-to-end** (`pnpm test:pairing`, Playwright): a second phone with the same QR is refused and the host shows it, the first phone reloads and rejoins, and "Pair a different phone" unpairs it and makes the old QR useless.
+- **CI** (`.github/workflows/ci.yml`): install, typecheck, test, build, size, `test:layout`, `test:pairing` and the relay Docker build on every push to `main` and every pull request.
 - **Phone layout** (Req 13): `pnpm test:layout` (Playwright, `e2e/`) checks both controllers at six phone sizes for page overflow, status-bar overflow, buttons outside the viewport, a truncated badge, a hidden main action and missing accessible names. The `check-phone-layout` hook runs it when controller UI files are saved. Req 13 is UI only, so it has no protocol property.
 - **End-to-end** (manual or Playwright, documented in `docs/TESTING.md`): emulator path, real P2P between two browser contexts, forced ICE failure → relay in about 4.9 s, and the phantom-beam full hunt.
 - **Bundle budget**: `pnpm size`, where the core must stay below 25 KB gzip.
