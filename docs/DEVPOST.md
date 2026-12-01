@@ -17,13 +17,13 @@ Skeleton Crew
 ## Links
 
 - Repository: https://github.com/mdlog/TetherKit
-- tether-deck (app 1): `https://<tether-deck-url>`
-- phantom-beam (app 2): `https://<phantom-beam-url>`
+- tether-deck (app 1): https://tetherkit.pages.dev
+- phantom-beam (app 2): https://phantom-beam.pages.dev
 - Demo video: `https://youtu.be/<id>`
 
 ## Built with
 
-typescript, react, vite, three.js, webrtc, websockets, node.js, fast-check, vitest, kiro, fly.io, vercel
+typescript, react, vite, three.js, webrtc, websockets, node.js, fast-check, vitest, kiro, railway, cloudflare-pages
 
 ---
 

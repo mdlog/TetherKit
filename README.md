@@ -11,7 +11,7 @@ TetherKit is a lean, MIT-licensed skeleton (`tetherkit-core`) plus two very diff
 
 > **No phone handy?** Click **"Try Virtual Phone (Split-View)"** in either app. The real controller page opens beside the desktop view in an iframe, linked over `BroadcastChannel` with the same protocol. Every feature can be tested on one laptop.
 
-**Live demo:** `https://<tether-deck-url>` · `https://<phantom-beam-url>` *(fill in after deploying, see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md))*
+**Live demo:** [tether-deck](https://tetherkit.pages.dev) · [phantom-beam](https://phantom-beam.pages.dev) (no login needed)
 **Video:** `https://youtu.be/<id>`
 
 ---
