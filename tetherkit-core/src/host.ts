@@ -22,20 +22,44 @@ import {
 } from './protocol/types';
 import { BroadcastLink, isBroadcastSupported } from './transport/broadcast-link';
 import { RtcSession, isWebRtcSupported } from './transport/rtc-session';
-import type { LinkChannel, ServerToClient } from './transport/signal-types';
+import type { LinkChannel, PairingRefusal, PairingState, ServerToClient } from './transport/signal-types';
 import { SignalingClient } from './transport/signaling-client';
 import { Emitter, Store } from './util/emitter';
 import { randomId } from './util/ids';
 
+/**
+ * What a host tab keeps in sessionStorage to resume its room after a reload. The host key is
+ * the desktop's own credential; the QR token is kept only while pairing is open, so a reload
+ * shows the same QR.
+ */
+interface SavedRoom {
+  roomId: string;
+  hostKey: string;
+  token?: string;
+}
+
+const NO_REFUSALS: PairingRefusals = { count: 0, lastAt: null, lastReason: null };
+
 export type HostStatus = 'idle' | 'connecting' | 'waiting' | 'negotiating' | 'connected' | 'offline' | 'error';
+
+/** Devices the relay refused since pairing last opened (a stale QR, or someone else). */
+export interface PairingRefusals {
+  count: number;
+  /** `Date.now()` of the last refusal. */
+  lastAt: number | null;
+  lastReason: PairingRefusal | null;
+}
 
 export interface HostState {
   status: HostStatus;
   /** Transport of the active controller link. */
   transport: TransportMode | null;
   roomId: string | null;
-  /** URL encoded in the QR code. */
+  /** URL encoded in the QR code. Null once a phone has paired: the QR is single-use. */
   joinUrl: string | null;
+  /** `open` while a new phone may pair, `claimed` once one has. Null before the relay answers. */
+  pairing: PairingState | null;
+  refusals: PairingRefusals;
   signalingOnline: boolean;
   /** Set while the Split-View emulator is open. */
   emulatorUrl: string | null;
@@ -100,7 +124,7 @@ export class TetherHost {
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private reconnectDelay = 1000;
   private tickTimer: ReturnType<typeof setInterval> | null = null;
-  private room: { roomId: string; token: string } | null = null;
+  private room: SavedRoom | null = null;
 
   private emu: BroadcastLink | null = null;
   private readonly sources: Record<Source, { hello: boolean; lastSeen: number }> = {
@@ -125,6 +149,8 @@ export class TetherHost {
       transport: null,
       roomId: null,
       joinUrl: null,
+      pairing: null,
+      refusals: NO_REFUSALS,
       signalingOnline: false,
       emulatorUrl: null,
       latencyMs: null,
@@ -210,6 +236,15 @@ export class TetherHost {
     if (this.active === 'emulator') this.deactivate();
   }
 
+  /**
+   * "Pair a different phone": the relay disconnects the paired phone, retires the code and
+   * opens pairing with a new code and QR. Returns false while signaling is offline.
+   */
+  reopenPairing(): boolean {
+    if (!this.signal) return false;
+    return this.signal.send({ t: 'reopen_pairing' });
+  }
+
   /** Send feedback / sync state to the active controller over the reliable channel. */
   sendFeedback(input: FeedbackInput): boolean {
     const event: FeedbackEvent = { v: 1, type: 'feedback', ...input };
@@ -223,13 +258,18 @@ export class TetherHost {
     return `tetherkit:${this.options.app}:room`;
   }
 
-  private loadRoom(): { roomId: string; token: string } | null {
+  private loadRoom(): SavedRoom | null {
     if (!this.options.persistRoom || typeof sessionStorage === 'undefined') return this.room;
     try {
       const raw = sessionStorage.getItem(this.storageKey());
-      const parsed = raw ? (JSON.parse(raw) as { roomId?: unknown; token?: unknown }) : null;
-      if (parsed && typeof parsed.roomId === 'string' && typeof parsed.token === 'string') {
-        return { roomId: parsed.roomId, token: parsed.token };
+      const parsed = raw ? (JSON.parse(raw) as Partial<Record<keyof SavedRoom, unknown>>) : null;
+      // Entries from before single-use pairing have no host key: ignored, so the host gets a fresh room.
+      if (parsed && typeof parsed.roomId === 'string' && typeof parsed.hostKey === 'string') {
+        return {
+          roomId: parsed.roomId,
+          hostKey: parsed.hostKey,
+          ...(typeof parsed.token === 'string' ? { token: parsed.token } : {}),
+        };
       }
     } catch {
       /* storage blocked */
@@ -237,7 +277,7 @@ export class TetherHost {
     return this.room;
   }
 
-  private saveRoom(room: { roomId: string; token: string }): void {
+  private saveRoom(room: SavedRoom): void {
     this.room = room;
     if (!this.options.persistRoom || typeof sessionStorage === 'undefined') return;
     try {
@@ -247,13 +287,21 @@ export class TetherHost {
     }
   }
 
+  private joinUrlFor(roomId: string, token: string | undefined): string | null {
+    return token ? buildJoinUrl(this.options.controllerUrl, roomId, token) : null;
+  }
+
   private connectSignaling(): void {
     const client = new SignalingClient(this.options.signalingUrl, {
       onOpen: () => {
         this.reconnectDelay = 1000;
         this.store.set({ signalingOnline: true });
-        const resume = this.loadRoom();
-        client.send({ t: 'register_host', app: this.options.app, ...(resume ? { resume } : {}) });
+        const saved = this.loadRoom();
+        client.send({
+          t: 'register_host',
+          app: this.options.app,
+          ...(saved ? { resume: { roomId: saved.roomId, hostKey: saved.hostKey } } : {}),
+        });
       },
       onMessage: (message) => this.handleSignal(message),
       onClose: () => {
@@ -282,13 +330,45 @@ export class TetherHost {
   private handleSignal(message: ServerToClient): void {
     switch (message.t) {
       case 'room_created': {
-        this.saveRoom({ roomId: message.roomId, token: message.token });
+        const previous = this.loadRoom();
+        const open = message.pairing === 'open';
+        // A resumed host reuses the QR token it saved; a new room comes with a fresh one.
+        const token = !open
+          ? undefined
+          : (message.token ?? (message.resumed && previous?.roomId === message.roomId ? previous.token : undefined));
+        this.saveRoom({ roomId: message.roomId, hostKey: message.hostKey, ...(token ? { token } : {}) });
         this.store.set({
           roomId: message.roomId,
-          joinUrl: buildJoinUrl(this.options.controllerUrl, message.roomId, message.token),
+          joinUrl: open ? this.joinUrlFor(message.roomId, token) : null,
+          pairing: message.pairing,
+          ...(message.resumed ? {} : { refusals: NO_REFUSALS }),
           error: null,
           status: this.active ? 'connected' : 'waiting',
         });
+        // Open, but the token was lost (storage cleared mid-session): ask for a new code and QR.
+        if (open && !token) this.reopenPairing();
+        break;
+      }
+      case 'pairing_claimed': {
+        const saved = this.loadRoom();
+        if (saved) this.saveRoom({ roomId: saved.roomId, hostKey: saved.hostKey });
+        this.store.set({ pairing: 'claimed', joinUrl: null });
+        break;
+      }
+      case 'pairing_opened': {
+        const saved = this.loadRoom();
+        if (saved) this.saveRoom({ roomId: message.roomId, hostKey: saved.hostKey, token: message.token });
+        this.store.set({
+          roomId: message.roomId,
+          pairing: 'open',
+          joinUrl: this.joinUrlFor(message.roomId, message.token),
+          refusals: NO_REFUSALS,
+        });
+        break;
+      }
+      case 'pairing_refused': {
+        const { count } = this.store.get().refusals;
+        this.store.set({ refusals: { count: count + 1, lastAt: Date.now(), lastReason: message.reason } });
         break;
       }
       case 'peer_ready':

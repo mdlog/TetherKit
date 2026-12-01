@@ -46,7 +46,7 @@ export { BroadcastLink, isBroadcastSupported } from './transport/broadcast-link'
 export { SignalingClient } from './transport/signaling-client';
 
 // Sessions
-export { TetherHost, type HostState, type HostStatus, type TetherHostOptions } from './host';
+export { TetherHost, type HostState, type HostStatus, type PairingRefusals, type TetherHostOptions } from './host';
 export {
   TetherController,
   type ControllerState,
