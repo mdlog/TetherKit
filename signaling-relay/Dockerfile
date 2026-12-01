@@ -9,6 +9,7 @@ COPY tetherkit-core/package.json tetherkit-core/
 COPY signaling-relay/package.json signaling-relay/
 COPY tether-deck/package.json tether-deck/
 COPY phantom-beam/package.json phantom-beam/
+COPY e2e/package.json e2e/
 RUN pnpm install --frozen-lockfile --filter signaling-relay...
 COPY tetherkit-core/src/transport/signal-types.ts tetherkit-core/src/transport/
 COPY signaling-relay/src signaling-relay/src

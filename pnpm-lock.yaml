@@ -236,6 +236,9 @@ importers:
       esbuild:
         specifier: ^0.28.2
         version: 0.28.2
+      fast-check:
+        specifier: ^4.10.3
+        version: 4.10.3
       tetherkit-core:
         specifier: workspace:*
         version: link:../tetherkit-core
@@ -245,6 +248,9 @@ importers:
       typescript:
         specifier: ~5.9.3
         version: 5.9.3
+      vitest:
+        specifier: ^5.1.1
+        version: 5.1.1(@types/node@22.20.5)(vite@8.3.8(@types/node@22.20.5)(esbuild@0.28.2)(tsx@4.23.15))
 
   tether-deck:
     dependencies:

@@ -9,7 +9,8 @@
     "dev": "tsx watch src/server.ts",
     "build": "esbuild src/server.ts --bundle --platform=node --target=node22 --format=cjs --outfile=dist/server.cjs --external:bufferutil --external:utf-8-validate",
     "start": "node dist/server.cjs",
-    "typecheck": "tsc -p tsconfig.json"
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest --run"
   },
   "dependencies": {
     "ws": "^8.23.0"
@@ -18,8 +19,10 @@
     "@types/node": "^22.10.0",
     "@types/ws": "^8.18.2",
     "esbuild": "^0.28.2",
+    "fast-check": "^4.10.3",
     "tetherkit-core": "workspace:*",
     "tsx": "^4.23.15",
-    "typescript": "~5.9.3"
+    "typescript": "~5.9.3",
+    "vitest": "^5.1.1"
   }
 }
