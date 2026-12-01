@@ -3,6 +3,9 @@
  * layered on TetherProtocol. Spec: .kiro/specs/phantom-beam/design.md
  */
 export type Phase = 'lobby' | 'playing' | 'won' | 'lost';
+/** Every entity kind the phone may be told about (the final entity is the Matron). */
+export type EntityKind = 'wraith' | 'mimic' | 'matron';
+const ENTITY_KINDS: readonly string[] = ['wraith', 'mimic', 'matron'];
 export type LostReason = 'sanity' | 'time' | null;
 
 export const PhantomAction = {
@@ -33,6 +36,8 @@ export interface PhantomSync extends Record<string, unknown> {
   scareKind: 'wraith' | 'mimic';
   /** Jump scares enabled (desktop toggle). */
   scares: boolean;
+  /** Kinds caught this hunt, in banish order (haunting G1). */
+  captured: EntityKind[];
 }
 
 export const initialPhantomSync: PhantomSync = {
@@ -51,7 +56,24 @@ export const initialPhantomSync: PhantomSync = {
   scare: 0,
   scareKind: 'wraith',
   scares: true,
+  captured: [],
 };
+
+/**
+ * Reads `captured` from a sync that may come from another deploy. Never throws: a non-array gives
+ * [], an unknown kind name becomes 'wraith', anything that is not a string is dropped, and the list
+ * is cut to `max`.
+ */
+export function capturedKinds(value: unknown, max = 12): EntityKind[] {
+  if (!Array.isArray(value)) return [];
+  const kinds: EntityKind[] = [];
+  for (const item of value) {
+    if (kinds.length >= max) break;
+    if (typeof item !== 'string') continue;
+    kinds.push(ENTITY_KINDS.includes(item) ? (item as EntityKind) : 'wraith');
+  }
+  return kinds;
+}
 
 export type ScareKind = 'wraith' | 'mimic';
 

@@ -69,6 +69,8 @@ export interface GameState {
   playerZ: number;
   /** Current walking speed in m/s (0 while UV Surge is held or a ghost touches). */
   walkSpeed: number;
+  /** Kinds of the entities banished this hunt, in order (each one is caught in a jar on the phone). */
+  captured: GhostKind[];
 }
 
 export interface AimInput {

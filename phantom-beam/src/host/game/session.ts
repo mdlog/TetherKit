@@ -76,6 +76,7 @@ export function createGame(): GameState {
     touching: false,
     playerZ: 0,
     walkSpeed: 0,
+    captured: [],
   };
 }
 
@@ -232,6 +233,7 @@ export function stepGame(state: GameState, input: AimInput, dt: number, rand: ()
     if (ghost.banish >= 1 && ghost.state !== 'banished') {
       ghost.state = 'banished';
       state.banished++;
+      state.captured.push(ghost.kind);
       state.score += 100 + Math.round(state.timeLeft);
       events.push({ type: 'banished', id: ghost.id, kind: ghost.kind, pos: { ...ghost.pos } });
     }
@@ -281,5 +283,6 @@ export function snapshot(state: GameState): PhantomSync {
     scare: 0,
     scareKind: 'wraith',
     scares: true,
+    captured: [...state.captured],
   };
 }
