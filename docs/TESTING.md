@@ -54,7 +54,19 @@ Every e2e spec fails on any uncaught page error or console error (`e2e/src/fixtu
 | A second phone with the same QR is refused; the host shows the refusal (this replaces the old "previous phone shows *opened on another device*" row, which was the QR-reuse bug) | `pnpm test:pairing` |
 | haptic capability: the status-bar haptic test is named "Test the vibration motor" when the Vibration API exists, otherwise "Test feedback: no vibration motor, audio and screen glow instead" (the second case with `navigator.vibrate` removed) | `pnpm test:layout` |
 | no page errors / console errors in any run | every e2e spec (`e2e/src/fixtures.ts`) |
-| Production: a reused QR token is refused and the host is told; 40 connections with forged headers are limited after 30 | `pnpm --filter signaling-relay probe --url wss://<relay>/tether-signal --origin <app origin>` (owner-run; see below) |
+| Production: a reused QR token is refused and the host is told; 40 connections with forged headers are limited after 30 | `pnpm --filter signaling-relay probe --url wss://<relay>/tether-signal --origin <app origin>` (owner-run; results below) |
+
+## Production acceptance (2026-12-01, after deploying `7a275a1`)
+
+Run from one machine in Indonesia with the owner's go-ahead. Setup: Railway relay with `CLIENT_IP_SOURCE=x-real-ip` and `ALLOWED_ORIGINS` set to the two pages.dev origins; apps on Cloudflare Pages.
+
+| Check | Command | Result |
+| --- | --- | --- |
+| Single-use pairing end to end on production (claim, second phone refused and shown on the host, leave and return, reload, "Pair a different phone", old QR refused) | `E2E_DECK_URL=https://tetherkit.pages.dev E2E_PHANTOM_URL=https://phantom-beam.pages.dev pnpm test:pairing` | **1 passed** (18.7 s); again after `TRUST_PROXY` was removed: **1 passed** (18.0 s) |
+| A reused QR token on the production relay | `pnpm --filter signaling-relay probe --url wss://relay-production-87ec0386.up.railway.app/tether-signal --origin https://tetherkit.pages.dev` | Phone A claimed the room and got a resume secret. Phone B with the same token got `ROOM_CLAIMED`, and the host got `pairing_refused` `claimed`: **PASS** |
+| 40 connections with random forged `X-Forwarded-For`, `X-Real-IP` and `Fly-Client-IP` (same command) | as above | **27 accepted, 13 refused with HTTP 429, the first at #28.** 3 connections were already used by the pairing check, so 30 per minute holds: **PASS** |
+
+Because the forged `X-Real-IP` didn't get around the limit, Railway's edge does overwrite that header, so `x-real-ip` stays the source. Before this change, a local relay with `TRUST_PROXY=1` let 40 of 40 forged connections through.
 
 ## Manual: scripted browser run before submission
 

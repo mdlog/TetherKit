@@ -8,13 +8,13 @@ Last updated: **2026-12-01 (WITA)**. Deadline: **Fri Dec 4, 2026, 2:00 PM PT = S
 
 | Area | Status |
 | --- | --- |
-| Code: core, relay, tether-deck, phantom-beam | `main` after this session's push. 33 unit/property tests, typecheck and production builds green. Core 12.6 KB gzip (react bundle 25.0 KB) |
+| Code: core, relay, tether-deck, phantom-beam | `main` at `7a275a1` and later. 122 unit/property tests (core 32, relay 84, game 6), two Playwright suites (`test:layout`, `test:pairing`), typecheck and builds green in CI (`.github/workflows/ci.yml`). Core 13.2 KB gzip |
 | Phone layout | **Done in Kiro, test-first** (plan step 1). `pnpm test:layout`: red 6/30 → green 30/30 (`docs/layout-guard-red.txt`, `-green.txt`). `check-phone-layout` hook. Design review in `docs/DESIGN_REVIEW.md` |
-| Specs written, not implemented | `pairing-security` (step 2), `controller-reliability` (step 3), `tetherkit-mcp` (step 4). Each has open decisions (D1–D7, D1–D6, D1–D6) waiting for the owner |
+| Specs | `pairing-security` **implemented and deployed** (tasks 1–10, 12, 13; 11.1–11.2 deferred). Not implemented: `controller-reliability` (step 3), `tetherkit-mcp` (step 4), `tetherkit-starter` |
 | Playtester agent | **Done** (plan step 5). `.kiro/agents/playtester.json` (universal format, validated). `pnpm playtest <app>` runs it headless via Kiro CLI. Reports in `docs/playtests/`; comparison in `docs/KIRO_CLI_VS_IDE.md` |
 | Workspace MCP config | **Missing.** `.kiro/settings/mcp.json` (Playwright, later `tetherkit`) is blocked for the agent by a permission rule. The owner must add it |
 | Public GitHub repo | Done: https://github.com/mdlog/TetherKit (MIT detected, `/.kiro` visible) |
-| Production deployment | **Done.** Apps: https://tetherkit.pages.dev and https://phantom-beam.pages.dev (Cloudflare Pages). Relay: `relay-production-87ec0386.up.railway.app` (Railway), `ALLOWED_ORIGINS` enforced. The phone layout fix is not yet verified on production (layout plan step 8) |
+| Production deployment | **Done.** Apps: https://tetherkit.pages.dev and https://phantom-beam.pages.dev (Cloudflare Pages). Relay: `relay-production-87ec0386.up.railway.app` (Railway), `ALLOWED_ORIGINS` enforced, `CLIENT_IP_SOURCE=x-real-ip`, no `TRUST_PROXY`. Single-use pairing and the rate limit verified on production (`docs/TESTING.md`, Production acceptance). The phone layout fix is not yet verified on production (layout plan step 8) |
 | Production judge flow | Verified 2026-12-01 with Playwright: room code in 1.6 s / 3.2 s, Virtual Phone works, P2P pairing works, forced ICE failure → RELAY in about 6 s, no page errors |
 | Devpost text and Kiro write-up | Drafted in `docs/DEVPOST.md` and `docs/KIRO_WRITEUP.md`. The video link is still the `youtu.be/<id>` placeholder. Not yet updated with hooks/PBT/custom agent/CLI evidence from this session |
 | Real-device testing | **Partial.** Pairing and 3D orbit tried on a real phone. Lock haptics only verified with a `navigator.vibrate` spy |
@@ -22,6 +22,19 @@ Last updated: **2026-12-01 (WITA)**. Deadline: **Fri Dec 4, 2026, 2:00 PM PT = S
 | Devpost form | **Not submitted** |
 
 ## Session log (newest first)
+
+- **2026-12-01, outside Kiro (Claude Code, after the Kiro credits ran out):**
+  - **`pairing-security` implemented** from Kiro's tasks.md, branch `pairing-security`, PR #1, fast-forwarded to `main` (`7a275a1`):
+    - single-use pairing with resume secrets and a separate host key;
+    - "Pair a different phone", and refusals shown on the host;
+    - one configured client IP source for rate limits;
+    - the relay split into testable modules: 84 relay tests, including the model-based P12–P14 and P15;
+    - the pairing e2e test, CI, the production probe, and corrected docs.
+  - A fresh reviewer found no Critical issues. It found two Important ones, both fixed test-first:
+    - a new host page showed no QR against the old relay;
+    - a paired room expired after 15 minutes of P2P use.
+  - **Rollout:** `CLIENT_IP_SOURCE=x-real-ip` was set first, then `main` deployed. Production `test:pairing` passed, and the probe passed both checks (27/13). `TRUST_PROXY` was removed and the relay redeployed.
+  - Deferred: tasks 11.1–11.2 and the review's minor findings, now in Known issues below.
 
 - **2026-12-01, Kiro (this session):**
   - **Phone layout (plan step 1).** Reverted `d8a8072` (`a6b61c5`). Added EARS requirements and the e2e package, ran it red, fixed the shared `ControllerStatusBar` and the phantom phone layout, ran it green, added the hook, and ran the MCP design review (`1c7a9d4`). The status bar is now Kiro's work.
@@ -39,15 +52,18 @@ Last updated: **2026-12-01 (WITA)**. Deadline: **Fri Dec 4, 2026, 2:00 PM PT = S
 
 | Priority | Issue | Fixed in plan step |
 | --- | --- | --- |
-| P0 | The QR token can be reused, so anyone who photographs the QR or the code can take over the presenter's slides. A second join with the same token replaced the first phone, and a code-only join worked while the phone slot was free | 2 (`pairing-security`) |
-| P0 | The "one-time token" claim is false, and it is also in the built-in deck slide "How the link works" (`tether-deck/src/assets/tetherkit-deck.md:13`; found by the playtester), README and DEVPOST | 2 (`pairing-security` task 12.1) |
+| ~~P0~~ | ~~The QR token can be reused~~ **Fixed and deployed** (`7a275a1`): single-use pairing; production `test:pairing` and probe PASS | 2 |
+| ~~P0~~ | ~~The "one-time token" claim is false~~ **Fixed**: README, DEVPOST, ARCHITECTURE and the deck slide describe single-use pairing | 2 |
 | P0 | No demo video yet | Recorded outside Kiro; script in step 9 |
 | P1 | A button pressed while the phone shows "Linking…" is lost silently (seen on the relay path) | 3 (`controller-reliability`) |
-| P1 | The relay rate limit can be bypassed with a spoofed `X-Forwarded-For` or `Fly-Client-IP` header. On a local relay with `TRUST_PROXY=1`, 40 of 40 spoofed connections passed the 30/min limit with either header; without spoofing, 5 of 35 were limited | 2 |
-| P1 | No relay tests, the browser checks are not in the repo, no CI | 2 |
+| ~~P1~~ | ~~The relay rate limit can be bypassed with spoofed headers~~ **Fixed and deployed**: production probe, 40 forged connections → 27 accepted, 13 refused (3 used by the pairing check) | 2 |
+| ~~P1~~ | ~~No relay tests, no CI~~ **Fixed**: 84 relay tests, `test:pairing`, CI on every push and PR. Some older browser results are still manual (`docs/TESTING.md`; tasks 11.1–11.2 deferred) | 2 |
 | P1 | Real-device testing incomplete (Android haptics, iPhone Safari, 4G/5G relay path), and no screen-orientation handling | 3, plus the user's own device tests |
 | P1 | Relay latency from Indonesia is about 266 ms one way via Railway, against the PRD target of 110 ms | 3; record the video on P2P |
 | P2 | Three r187 warns "PCFSoftShadowMap has been removed" (`phantom-beam/src/host/CorridorEngine.ts:102`), so soft shadows fall back to PCF. Found by the playtester | 8 |
+| P1 | A phone that gets `RATE_LIMITED` on `join_room` stays stuck: no retry and no Connect button (`controller.ts`). At a venue, the audience and the presenter can share one NAT address | 3 (`controller-reliability`) |
+| P2 | "Pair a different phone" fails silently when signaling is down. A `RATE_LIMITED` reply to `reopen_pairing` drops the host's signaling. The refusal count is lost on a host reload | `pairing-security` follow-up |
+| P2 | Test gaps found in review: malformed `token`/`resume` over the wire, `reopen_pairing` from a non-host, no TTL step in the model test, the vacuous "never collides" test. Also a wrong comment on `room_created.token` in `signal-types.ts`, and `/healthz` reports no version | `pairing-security` follow-up |
 | P2 | 9 remaining phone design issues (tap targets under 44 px on tether-deck, 8.8 px stat labels, and so on) | `docs/DESIGN_REVIEW.md`, step 8 |
 
 ## Running locally on this machine
@@ -82,7 +98,7 @@ RELAY_URL=http://localhost:8797 DEV_HTTPS=0 DEV_ALLOWED_HOSTS=phantom-beam.mdlog
 ## Plan (in order; details and guardrails in `hackathon-goals.md`)
 
 1. ~~Phone layout, test-first.~~ Done, except the owner's `mcp.json` and the production check after deploy.
-2. Pairing security and relay hardening: implement `pairing-security` (tasks 1–8 first).
+2. ~~Pairing security and relay hardening.~~ Done and deployed (Claude Code, from Kiro's spec). Deferred: tasks 11.1–11.2 and the review minors.
 3. Controller reliability: implement `controller-reliability` tasks 2–3 first.
 4. `tetherkit-mcp`: implement after step 2.
 5. ~~`playtester` custom agent, IDE and CLI.~~ Done. The owner can still try the IDE chat-picker path.
