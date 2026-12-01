@@ -135,7 +135,7 @@ The host slerp went from τ ≈ 55 ms to ≈ 33 ms.
 
 ## Phone layout check (`pnpm test:layout`)
 
-Playwright (`e2e/`) starts the relay and both apps on free ports, pairs a mobile browser context with each desktop page, and measures the phone page at 320×568, 360×640, 375×667, 390×844, 412×915 and 430×932, and sideways at 640×360, 844×390 and 932×430. It fails on page scrolling, a status bar wider than the screen, a status-bar button off-screen, a cut-off badge, a hidden main action or a button without an accessible name. phantom-beam runs in the lobby, in a hunt, over RELAY (P2P blocked), on the result screen after the 60 s hunt and with the RECONNECTING… badge; tether-deck runs on the slides screen and in the 3D inspector.
+Playwright (`e2e/`) starts the relay and both apps on free ports, pairs a mobile browser context with each desktop page, and measures the phone page at 320×568, 360×640, 375×667, 390×844, 412×915 and 430×932, and sideways at 640×360, 844×390 and 932×430. It fails on page scrolling, a status bar wider than the screen, a status-bar button off-screen, a cut-off badge, a hidden main action or a button without an accessible name. phantom-beam runs in the lobby, in a hunt, over RELAY (P2P blocked), on the result screen when the hunt ends and with the RECONNECTING… badge; tether-deck runs on the slides screen and in the 3D inspector. The hunt clock moves at most 0.1 s per rendered frame, so on a CI runner with software WebGL the 60 s hunt takes minutes: against the e2e stack (Vite dev builds) the test jumps the clock to the last 2 s through the dev-only engine hook; against production it waits.
 
 | Run | Result |
 | --- | --- |
@@ -143,6 +143,7 @@ Playwright (`e2e/`) starts the relay and both apps on free ports, pairs a mobile
 | After the fix | 30/30 cells ok in 26.4 s ([`layout-guard-green.txt`](layout-guard-green.txt)) |
 | Sideways sizes, deck inspector and phantom result added, before the landscape CSS (controller-reliability) | 58/63 cells ok. The deck overlapped its notes and hid NEXT and ZOOM +; the phantom hunt scrolled at 640×360 ([`layout-landscape-red.txt`](layout-landscape-red.txt)) |
 | After the landscape layouts | 63/63 cells ok in 68.4 s; most of the time is the full 60 s hunt ([`layout-landscape-green.txt`](layout-landscape-green.txt)) |
+| After the CI fix (hunt clock jump, 30 s for the inspector's first switch) | 63/63 cells ok in 43.0 s; on 2 CPUs (`CI=1 taskset -c 0,1 pnpm test:layout`), which reproduced CI's two timeouts before the fix, 63/63 in 162.4 s |
 
 ## Latency (controller-reliability Req 9)
 
@@ -152,20 +153,20 @@ One-way latency is what the desktop HUD shows. Once a second, the desktop sends 
 | --- | --- | --- | --- | --- | --- | --- |
 | P2P, real phone on the same Wi-Fi | ≤ 35 ms | *owner* | *owner* | | | HUD procedure below |
 | Relay, real phone on 4G/5G | ≤ 110 ms | *owner* | *owner* | | | HUD procedure below |
-| Relay from Indonesia to US West (production relay) | ≤ 110 ms | — | — | not measured yet (see below) |  | `measure:latency relay --url …` |
+| Relay from Indonesia to US West (production relay) | ≤ 110 ms | **216 ms** (miss) | **220.9 ms** (miss) | both ends on the owner's dev machine in Indonesia (Asia/Makassar), production relay on Railway US West, after the controller-reliability deploy (d0055e3); min 213.3 ms | 2026-12-01 | `measure:latency relay --url …` (below): 1 ping/s as `relay_frame`, RTT/2 (n = 60) |
 | *Lower bound:* P2P on one machine | — | 2.6 ms | 3.2 ms | tether-deck and a headless phone in Chrome on one Linux machine, local relay, link `P2P · direct (host ↔ host, udp)` | 2026-12-01 | `pnpm --filter e2e measure:latency app`: the HUD reading after 60 s still (n = 60) |
 | *Lower bound:* relay on one machine, through the apps | — | 2.6 ms | 3.3 ms | as above, P2P blocked on the phone, link `RELAY: P2P timed out after 4.0 s (decided by desktop)` | 2026-12-01 | `pnpm --filter e2e measure:latency app --block-p2p` (n = 60) |
 | *Lower bound:* relay on one machine, protocol only | — | 0.4 ms | 0.5 ms | two WebSocket clients and a relay in one Node process, no browsers | 2026-12-01 | `pnpm --filter e2e measure:latency relay`: 1 ping/s as `relay_frame`, RTT/2 (n = 60) |
 
 The lower-bound rows run both ends on one machine. Through the apps, P2P and the relay both come to a p50 of 2.6 ms, against 0.4 ms for the bare relay protocol. So the browsers and the app add about 2 ms on top of the network. These rows are not what a phone gets. Only the rows marked *owner* need a real phone.
 
-**The production row is not measured yet.** The agent's run against the production relay was blocked by its permission mode, so the owner runs it from this machine:
+**The production row misses its target by about 2×.** It was measured with the owner's go-ahead, right after the deploy:
 
 ```bash
 pnpm --filter e2e measure:latency relay --url wss://relay-production-87ec0386.up.railway.app/tether-signal --origin https://tetherkit.pages.dev
 ```
 
-It opens two connections and one room for about a minute. Expect a miss: an earlier HUD reading (before this method existed) showed about 266 ms. With the relay in US West, every frame between a phone and a desktop in Indonesia crosses the Pacific twice in each direction, so no code change can bring this row under 110 ms. TURN on Cloudflare's anycast network keeps the hop in the region instead (`docs/DEPLOYMENT.md`, TURN; design decision D4).
+It opens two connections and one room for about a minute. The spread is small (min 213.3 ms, p95 220.9 ms), so the time is distance, not load: with the relay in US West, every frame between a phone and a desktop in Indonesia crosses the Pacific twice in each direction, so no code change can bring this row under 110 ms. An earlier HUD reading, from before this method existed, showed about 266 ms. TURN on Cloudflare's anycast network keeps the hop in the region instead (`docs/DEPLOYMENT.md`, TURN; design decision D4). P2P, when it connects, never touches the relay.
 
 **Measuring from the HUD (real devices):**
 1. Link the phone, then note the network: Wi-Fi or 4G/5G, and where the relay runs.

@@ -30,7 +30,7 @@ function expectNoProblems(rows: LayoutRow[]): void {
 }
 
 test('phantom-beam controller: P2P lobby, P2P hunt, RELAY hunt, result', async ({ browser }) => {
-  // The hunt runs its full 60 s so the result screen (PLAY AGAIN) is checked too.
+  // The hunt is played to its end so the result screen (PLAY AGAIN) is checked too.
   test.setTimeout(240_000);
   const { phantom } = urls();
   const rows: LayoutRow[] = [];
@@ -61,6 +61,13 @@ test('phantom-beam controller: P2P lobby, P2P hunt, RELAY hunt, result', async (
     await expect(relayPhone.locator('.tk-statusbar .tk-badge')).toContainText('RELAY');
     rows.push(...(await sweep(relayPhone, 'phantom-beam · RELAY · hunt', ['HOLD: UV SURGE'], shot('phantom-beam-hunt'))));
 
+    // The hunt clock advances at most 0.1 s per rendered frame, so with software WebGL on a CI runner
+    // the 60 s hunt takes minutes. The e2e stack runs Vite dev builds, which expose the engine: jump to
+    // the hunt's last two seconds. Against production the hook is absent and the test waits instead.
+    await host.page.evaluate(() => {
+      const engine = (window as { __phantomEngine?: { game: { elapsed: number } } }).__phantomEngine;
+      if (engine) engine.game.elapsed = Math.max(engine.game.elapsed, 58);
+    });
     await expect(relayPhone.getByRole('button', { name: /^PLAY AGAIN/ })).toBeVisible({ timeout: 90_000 });
     rows.push(...(await sweep(relayPhone, 'phantom-beam · RELAY · result', ['PLAY AGAIN'], shot('phantom-beam-result'))));
   } finally {
@@ -100,7 +107,9 @@ test('tether-deck controller: P2P slides and inspector', async ({ browser }) => 
     rows.push(...(await sweep(phone, 'tether-deck · P2P · slides', ['NEXT', 'HOLD TO LASER'], shot('tether-deck'))));
     await phone.setViewportSize({ width: 360, height: 640 });
     await phone.getByRole('button', { name: '3D Inspector' }).click();
-    await expect(phone.getByRole('button', { name: '3D Inspector' })).toHaveAttribute('aria-pressed', 'true');
+    // The first switch builds the inspector's lighting environment before the desktop sends the new
+    // mode back; with software WebGL on a CI runner that takes several seconds.
+    await expect(phone.getByRole('button', { name: '3D Inspector' })).toHaveAttribute('aria-pressed', 'true', { timeout: 30_000 });
     rows.push(...(await sweep(phone, 'tether-deck · P2P · inspector', ['HOLD TO ORBIT', 'ZOOM +'], shot('tether-deck-inspector'))));
   } finally {
     await attach(rows);

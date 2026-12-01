@@ -113,8 +113,8 @@ Depends on `pairing-security`, which changes the same files. Order inside this s
   - [x] 6.2 Show the same flow with the Playwright MCP, and save the screenshots of the phone while linking, the host after the link, and the HUD details.
     - _Requirements: 12.4_
     - Done without the MCP, which was not available in the Claude Code session: `link.spec.ts` saves the screenshots on every run, and copies are in `docs/screenshots/` (`link-phone-queued.png`, `link-host-details.png`, `link-phone-expired.png`).
-  - [ ] 6.3 `e2e/scripts/measure-latency.ts`.
-    - **(owner)** Measure the relay from Indonesia to US West against the production relay (two contexts on this machine, P2P blocked). The script is ready; the agent's run against production was denied by its permission mode, so the owner runs the command in `docs/TESTING.md` (Latency) and fills in the row.
+  - [x] 6.3 `e2e/scripts/measure-latency.ts`.
+    - [x] Measure the relay from Indonesia to US West against the production relay, with the owner's go-ahead after the deploy: p50 216 ms, p95 220.9 ms (n = 60), a miss against 110 ms. Done with the script's protocol-only mode (two WebSocket clients on this machine), not two browser contexts; the app adds about 2 ms (`docs/TESTING.md`, Latency).
     - [x] Measure the one-machine lower bounds: local P2P and a local relay.
     - _Requirements: 9.3, 12.5_
   - [x] 6.4 `docs/TESTING.md`:
