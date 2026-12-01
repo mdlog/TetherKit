@@ -64,3 +64,43 @@ test('a NEXT tap made while linking reaches the desktop exactly once, and the ph
   await phone.waitForTimeout(1500);
   await expect(hostSlide(host.page)).toHaveText('2/5');
 });
+
+test('a tap queued while the link never comes up expires after 6 s, the phone says so, and the desktop never gets it', async ({ browser }) => {
+  test.setTimeout(process.env.CI ? 120_000 : 60_000);
+  const deck = deckUrl();
+  const host = await openHost(browser, `${deck}/`, APP);
+  await expect(hostSlide(host.page)).toHaveText('1/5');
+
+  // P2P is blocked and every relay frame on the phone's socket is dropped, in both directions:
+  // signaling still works, but no link can come up, so the queued tap must expire (Req 2.4).
+  const phone = await openPhone(browser, { blockP2P: true });
+  const isRelayFrame = (message: string | Buffer) => {
+    try {
+      return (JSON.parse(String(message)) as { t?: string }).t === 'relay_frame';
+    } catch {
+      return false;
+    }
+  };
+  await phone.routeWebSocket(/\/tether-signal/, (ws) => {
+    const server = ws.connectToServer();
+    ws.onMessage((message) => {
+      if (!isRelayFrame(message)) server.send(message);
+    });
+    server.onMessage((message) => {
+      if (!isRelayFrame(message)) ws.send(message);
+    });
+  });
+  await phone.goto(joinUrl(deck, host.room));
+  await phone.getByRole('button', { name: 'Connect & Enable Sensors' }).click();
+  await expect(phone.locator('.tk-statusbar .tk-badge')).toHaveText(/LINKING/, { timeout: 15_000 });
+
+  const queuedAt = Date.now();
+  await phone.getByRole('button', { name: /NEXT/ }).click();
+  await expect(phone.getByRole('status').filter({ hasText: 'Linking… 1 tap queued' })).toBeVisible();
+  const expired = phone.getByRole('status').filter({ hasText: '1 tap was not sent: the link took too long' });
+  await expect(expired).toBeVisible({ timeout: 15_000 });
+  expect(Date.now() - queuedAt).toBeGreaterThanOrEqual(5500);
+  await phone.screenshot({ path: `${SHOTS}link-phone-expired.png` });
+  await expect(phone.getByRole('button', { name: /NEXT/ })).toHaveClass(/tk-awaiting-link/);
+  await expect(hostSlide(host.page)).toHaveText('1/5');
+});
