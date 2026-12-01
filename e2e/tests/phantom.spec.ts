@@ -142,3 +142,22 @@ test("the EMF panel and its readout stay whole at every phone size, beside the s
   await check("result");
   expect(problems).toEqual([]);
 });
+
+test('the final wave reaches the phone', async ({ browser }) => {
+  test.setTimeout(process.env.CI ? 120_000 : 60_000);
+  const base = phantomUrl();
+  const host = await openHost(browser, `${base}/`, APP);
+  const phone = await openPhone(browser);
+  await phone.goto(joinUrl(base, host.room));
+  await phone.getByRole('button', { name: 'Connect & Enable Sensors' }).click();
+  await waitForHostLink(host.page, /P2P|RELAY/);
+  await host.page.getByRole('button', { name: 'START HUNT' }).click();
+  await expect(phone.getByText('WAVE 1 · THE CORRIDOR STIRS')).toBeVisible({ timeout: 10_000 });
+  // Half a second before the final wave's deadline.
+  await host.page.evaluate('window.__phantomEngine.game.elapsed = 59.5');
+  // Each card lives about 2 s, so watch both screens at once.
+  await Promise.all([
+    expect(phone.getByRole('status').filter({ hasText: 'FINAL WAVE · THE MATRON' })).toBeVisible({ timeout: 10_000 }),
+    expect(host.page.getByRole('status').filter({ hasText: 'FINAL WAVE · THE MATRON' })).toBeVisible({ timeout: 10_000 }),
+  ]);
+});

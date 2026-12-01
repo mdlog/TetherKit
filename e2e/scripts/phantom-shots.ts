@@ -5,7 +5,8 @@
  *   pnpm --filter e2e shots:phantom [--quality high|low] [--out dir]
  *
  * Starts the relay and phantom-beam (Vite dev build) locally, links a headless phone, and saves
- * 1-lobby, 2-hunt-revealed, 3-uv, 4-stream-150ms, 5-stream-400ms, 6-phone-capture and 7-result
+ * 1-lobby, 2-hunt-revealed, 3-uv, 4-stream-150ms, 5-stream-400ms, 6-phone-capture, 7-matron,
+ * 8-result and 9-phone-result
  * to e2e/screenshots/phantom/ (or --out). The stream shots step the engine frame by frame, so
  * they show the same moment on every machine. Exits 1 when either page throws or logs a
  * console.error that mentions WebGL, Shader or THREE.
@@ -105,12 +106,26 @@ try {
   await shoot(phone, '6-phone-capture');
   await phone.evaluate('document.getAnimations().forEach((a) => a.play())');
 
+  // The final wave: jump past the Matron's arrival, send the others far back and put her 8 m
+  // ahead in the middle of the beam.
+  await host.page.evaluate('window.__phantomEngine.game.elapsed = 61.4');
+  await host.page.waitForFunction("window.__phantomEngine.game.ghosts.some((g) => g.kind === 'matron')", null, { timeout: 15_000 });
+  await host.page.evaluate(`(() => {
+    const game = window.__phantomEngine.game;
+    for (const g of game.ghosts) if (g.kind !== 'matron') g.pos.z = game.playerZ - 30;
+    const matron = game.ghosts.find((g) => g.kind === 'matron');
+    matron.laneX = 0; matron.pos.x = 0; matron.pos.z = game.playerZ - 8;
+  })()`);
+  await host.page.waitForTimeout(1500);
+  await shoot(host.page, '7-matron');
+
   // Let the clock run out.
   await host.page.evaluate('window.__phantomEngine.game.elapsed = 1e6');
   await phone.getByRole('button', { name: /^PLAY AGAIN/ }).waitFor({ timeout: 10_000 });
   await host.page.waitForTimeout(800);
-  await shoot(host.page, '7-result');
-  console.log(`Saved 7 screenshots to ${out}`);
+  await shoot(host.page, '8-result');
+  await shoot(phone, '9-phone-result');
+  console.log(`Saved 9 screenshots to ${out}`);
 } finally {
   await browser.close();
   await stack.stop();

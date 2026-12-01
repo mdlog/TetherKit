@@ -131,6 +131,15 @@ export class AmbientSynth {
     this.burst(t, 0.8, 0.25, 'bandpass', 600, 6000);
   }
 
+  /** A low bell for a new wave (haunting G3): two sines, 98 and 147 Hz, dying away over 2.5 s. */
+  toll(): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.master) return;
+    const t = ctx.currentTime;
+    this.tone(t, 2.5, 98, 'sine', 0.32);
+    this.tone(t, 2.5, 147, 'sine', 0.2);
+  }
+
   /** Short shriek for a ghost touch when jump scares are off or cooling down. */
   shriek(): void {
     const ctx = this.ctx;
@@ -195,7 +204,9 @@ export class AmbientSynth {
         nodes.filter.frequency.setTargetAtTime(1500 + 700 * Math.sin(t * 5.3 + nodes.seed * 2) + v.banish * 2500, t, 0.05);
       } else {
         nodes.filter.frequency.setTargetAtTime(260 + v.proximity * 500 + v.banish * 1800, t, 0.08);
-        nodes.oscs.forEach((osc, i) => osc.frequency.setTargetAtTime((i === 0 ? 55 : 82.4) * (1 + v.banish * 2), t, 0.1));
+        // The Matron growls a fourth lower than a Mimic.
+        const [low, high] = nodes.kind === 'matron' ? [41.2, 61.7] : [55, 82.4];
+        nodes.oscs.forEach((osc, i) => osc.frequency.setTargetAtTime((i === 0 ? low : high) * (1 + v.banish * 2), t, 0.1));
       }
     }
     for (const [id, nodes] of this.voices) {

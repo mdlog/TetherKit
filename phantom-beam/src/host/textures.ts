@@ -215,3 +215,79 @@ export function mimicTexture(): THREE.CanvasTexture {
   texture.colorSpace = THREE.SRGBColorSpace;
   return texture;
 }
+
+/**
+ * The Matron (haunting G3, written outside Kiro): a tall veiled figure in a long lilac gown, her
+ * face a dark hollow under the veil with two pale pin-point eyes, and long arms reaching down.
+ */
+export function matronTexture(): THREE.CanvasTexture {
+  const [el, ctx] = canvas(256, 384);
+  const rand = mulberry32(31);
+  ctx.shadowColor = 'rgba(195,162,255,0.95)';
+  ctx.shadowBlur = 28;
+  // Gown and veil: one tall silhouette widening to a trailing hem.
+  const gown = ctx.createLinearGradient(0, 16, 0, 384);
+  gown.addColorStop(0, 'rgba(240,230,255,0.96)');
+  gown.addColorStop(0.45, 'rgba(200,175,245,0.78)');
+  gown.addColorStop(1, 'rgba(150,110,220,0)');
+  ctx.fillStyle = gown;
+  ctx.beginPath();
+  ctx.moveTo(128, 16);
+  ctx.bezierCurveTo(176, 16, 190, 70, 184, 118);
+  // shoulders, then the gown flares out
+  ctx.bezierCurveTo(214, 132, 226, 170, 230, 230);
+  ctx.bezierCurveTo(240, 290, 248, 330, 244, 376);
+  for (let i = 0; i <= 10; i++) {
+    const x = 244 - i * 22.8;
+    ctx.lineTo(x - 11, 340 + (i % 2) * 40 + rand() * 6);
+  }
+  ctx.bezierCurveTo(8, 330, 16, 290, 26, 230);
+  ctx.bezierCurveTo(30, 170, 42, 132, 72, 118);
+  ctx.bezierCurveTo(66, 70, 80, 16, 128, 16);
+  ctx.fill();
+
+  // Long arms hanging down at her sides, fingers trailing.
+  ctx.shadowBlur = 12;
+  ctx.strokeStyle = 'rgba(225,210,255,0.75)';
+  ctx.lineCap = 'round';
+  for (const side of [-1, 1]) {
+    ctx.lineWidth = 9;
+    ctx.beginPath();
+    ctx.moveTo(128 + side * 58, 132);
+    ctx.bezierCurveTo(128 + side * 82, 190, 128 + side * 88, 240, 128 + side * 78, 292);
+    ctx.stroke();
+    ctx.lineWidth = 3;
+    for (let f = 0; f < 4; f++) {
+      ctx.beginPath();
+      ctx.moveTo(128 + side * 78, 290);
+      ctx.lineTo(128 + side * (70 + f * 6), 318 + f * 3);
+      ctx.stroke();
+    }
+  }
+
+  // The face: a deep hollow under the veil.
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = 'rgba(14,6,28,0.9)';
+  ctx.beginPath();
+  ctx.ellipse(128, 84, 36, 50, 0, 0, Math.PI * 2);
+  ctx.fill();
+  // Eyes: small, far apart, and very bright.
+  ctx.shadowColor = 'rgba(230,200,255,1)';
+  ctx.shadowBlur = 20;
+  ctx.fillStyle = 'rgba(250,240,255,1)';
+  for (const x of [112, 144]) {
+    ctx.beginPath();
+    ctx.ellipse(x, 80, 5, 3.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // A thin dark mouth, open a little.
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = 'rgba(0,0,0,0.75)';
+  ctx.beginPath();
+  ctx.ellipse(128, 112, 7, 12, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  const texture = new THREE.CanvasTexture(el);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}

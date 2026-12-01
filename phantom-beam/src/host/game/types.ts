@@ -6,7 +6,8 @@ export interface Vec3 {
   z: number;
 }
 
-export type GhostKind = 'wraith' | 'mimic';
+/** 'matron': the final wave's entity (haunting G3). */
+export type GhostKind = 'wraith' | 'mimic' | 'matron';
 export type GhostState = 'stalking' | 'touching' | 'banished';
 
 export interface Ghost {
@@ -30,6 +31,8 @@ export interface Ghost {
   /** Last alignment with the flashlight. */
   cos: number;
   distance: number;
+  /** The Matron's one blink to the other side of the corridor has happened. */
+  blinked: boolean;
 }
 
 export type GameEvent =
@@ -37,12 +40,14 @@ export type GameEvent =
   | { type: 'banished'; id: number; kind: GhostKind; pos: Vec3 }
   | { type: 'dodge'; id: number }
   | { type: 'touch-start'; id: number; kind: GhostKind }
+  | { type: 'wave'; wave: number }
+  | { type: 'blink'; id: number }
   | { type: 'won' }
   | { type: 'lost'; reason: Exclude<LostReason, null> };
 
 export interface SpawnSlot {
   kind: GhostKind;
-  /** Earliest elapsed second this ghost may appear. */
+  /** Earliest second this ghost may appear: after its wave starts in `WAVES`, of the hunt in `queue`. */
   at: number;
 }
 
@@ -57,6 +62,12 @@ export interface GameState {
   banished: number;
   ghosts: Ghost[];
   queue: SpawnSlot[];
+  /** The current wave, 1–3 (0 in the lobby). */
+  wave: number;
+  /** When the current wave started (elapsed seconds). */
+  waveStartedAt: number;
+  /** When the corridor last emptied with nothing left to spawn; null until then. */
+  waveClearedAt: number | null;
   nextId: number;
   /** Seconds since no ghost was active (used to pull the next spawn forward). */
   quietFor: number;

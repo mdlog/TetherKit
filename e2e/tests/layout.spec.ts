@@ -70,11 +70,11 @@ test('phantom-beam controller: P2P lobby, P2P hunt, RELAY hunt, result', async (
     rows.push(...(await sweep(relayPhone, 'phantom-beam · RELAY · capture', ['HOLD: UV SURGE'], shot('phantom-beam-capture'), replayCapture)));
 
     // The hunt clock advances at most 0.1 s per rendered frame, so with software WebGL on a CI runner
-    // the 60 s hunt takes minutes. The e2e stack runs Vite dev builds, which expose the engine: jump to
+    // the 90 s hunt takes minutes. The e2e stack runs Vite dev builds, which expose the engine: jump to
     // the hunt's last two seconds. Against production the hook is absent and the test waits instead.
     await host.page.evaluate(() => {
       const engine = (window as { __phantomEngine?: { game: { elapsed: number } } }).__phantomEngine;
-      if (engine) engine.game.elapsed = Math.max(engine.game.elapsed, 58);
+      if (engine) engine.game.elapsed = Math.max(engine.game.elapsed, 88);
     });
     await expect(relayPhone.getByRole('button', { name: /^PLAY AGAIN/ })).toBeVisible({ timeout: 90_000 });
     rows.push(...(await sweep(relayPhone, 'phantom-beam · RELAY · result', ['PLAY AGAIN'], shot('phantom-beam-result'))));

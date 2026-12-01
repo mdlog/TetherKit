@@ -13,8 +13,8 @@ import { createPostChain, type PostChain } from './post';
 import type { QualityLevel } from './quality';
 import { aimDirection } from './game/emf';
 import { createGame, eyeOf, startGame, stepGame, walkedOf } from './game/session';
-import type { GameEvent, GameState, Ghost } from './game/types';
-import { glowTexture, mimicTexture, stoneFloorTexture, stoneWallTexture, wraithTexture } from './textures';
+import type { GameEvent, GameState, Ghost, GhostKind } from './game/types';
+import { glowTexture, matronTexture, mimicTexture, stoneFloorTexture, stoneWallTexture, wraithTexture } from './textures';
 
 export interface EngineInput {
   nx: number;
@@ -86,6 +86,10 @@ const STREAM_FLIGHT = 0.6;
 /** Where the hands are, in camera space: low and just in front of the lens. */
 const HANDS = new THREE.Vector3(0, -0.55, -1.2);
 const STREAM_COLORS: Record<EntityKind, number> = { wraith: 0x7fe8ff, mimic: 0xff2a4a, matron: 0xc3a2ff };
+/** Aura and wisp colour per kind (the stream uses the same). */
+const KIND_COLORS: Record<GhostKind, number> = STREAM_COLORS;
+/** Body plane size (width, height) in metres per kind; the Matron towers over the others. */
+const BODY_SIZE: Record<GhostKind, [number, number]> = { wraith: [1.75, 2.6], mimic: [1.85, 2.3], matron: [2.6, 3.6] };
 
 const BEAM_VERTEX = /* glsl */ `
   varying float vAlong;
@@ -127,7 +131,7 @@ export class CorridorEngine {
   /** One plane shared by every ghost body. */
   private readonly ghostPlane = new THREE.PlaneGeometry(1, 1);
   private readonly handsWorld = new THREE.Vector3();
-  private readonly textures: Record<'wraith' | 'mimic' | 'glow', THREE.Texture>;
+  private readonly textures: Record<GhostKind | 'glow', THREE.Texture>;
   private readonly observer: ResizeObserver;
   private raf = 0;
   private last = 0;
@@ -160,7 +164,7 @@ export class CorridorEngine {
     this.scene.add(new THREE.AmbientLight(0x1b2440, 0.35));
     this.scene.add(new THREE.HemisphereLight(0x22304a, 0x050505, 0.25));
 
-    this.textures = { wraith: wraithTexture(), mimic: mimicTexture(), glow: glowTexture() };
+    this.textures = { wraith: wraithTexture(), mimic: mimicTexture(), matron: matronTexture(), glow: glowTexture() };
     this.buildCorridor();
 
     // Flashlight held in the right hand, slightly below the eyes.
@@ -344,6 +348,8 @@ export class CorridorEngine {
     this.updateDust(dt);
     this.syncGhosts(t);
     for (const event of events) {
+      // The Matron's blink jolts the camera.
+      if (event.type === 'blink') this.shake = 1.2;
       if (event.type !== 'banished') continue;
       this.spawnBurst(event.pos);
       this.spawnCaptureStream(event.pos, event.kind);
@@ -376,11 +382,10 @@ export class CorridorEngine {
   }
 
   private createGhostView(ghost: Ghost): GhostView {
-    const wraith = ghost.kind === 'wraith';
-    const bodyMat = createGhostMaterial(wraith ? this.textures.wraith : this.textures.mimic, 0xffffff, ghost.id * 0.618);
+    const bodyMat = createGhostMaterial(this.textures[ghost.kind], 0xffffff, ghost.id * 0.618);
     const auraMat = new THREE.SpriteMaterial({
       map: this.textures.glow,
-      color: wraith ? 0x7fe8ff : 0xff2a4a,
+      color: KIND_COLORS[ghost.kind],
       transparent: true,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
@@ -388,13 +393,13 @@ export class CorridorEngine {
     });
     const body = new THREE.Mesh(this.ghostPlane, bodyMat);
     const aura = new THREE.Sprite(auraMat);
-    const baseScale = wraith ? new THREE.Vector2(1.75, 2.6) : new THREE.Vector2(1.85, 2.3);
+    const baseScale = new THREE.Vector2(...BODY_SIZE[ghost.kind]);
     body.scale.set(baseScale.x, baseScale.y, 1);
     aura.scale.set(baseScale.x * 2.2, baseScale.y * 1.8, 1);
     const group = new THREE.Group();
     group.add(aura, body);
     this.scene.add(group);
-    const view = { group, body, aura, bodyMat, auraMat, baseScale, wisps: this.createWisps(wraith ? 0x7fe8ff : 0xff2a4a) };
+    const view = { group, body, aura, bodyMat, auraMat, baseScale, wisps: this.createWisps(KIND_COLORS[ghost.kind]) };
     this.ghostViews.set(ghost.id, view);
     return view;
   }
@@ -417,7 +422,7 @@ export class CorridorEngine {
     uniforms.uOpacity!.value = Math.min(1, Math.pow(Math.min(1, ghost.reveal * 1.5), 1.2)) * fade * flicker;
     (uniforms.uTint!.value as THREE.Color).setRGB(1, 1, 1).lerp(UV_TINT, Math.max(ghost.banish, ghost.dissolve));
     view.auraMat.opacity = (0.06 + proximity * 0.28 + ghost.banish * 0.4) * fade * (1 - ghost.reveal * 0.4);
-    view.auraMat.color.set(ghost.kind === 'wraith' ? 0x7fe8ff : 0xff2a4a).lerp(UV, ghost.banish);
+    view.auraMat.color.set(KIND_COLORS[ghost.kind]).lerp(UV, ghost.banish);
     const grow = 1 + ghost.dissolve * 0.7 + ghost.banish * 0.08 * Math.sin(t * 40);
     view.body.scale.set(view.baseScale.x * grow, view.baseScale.y * grow, 1);
     // Billboard: the plane always faces the lens.

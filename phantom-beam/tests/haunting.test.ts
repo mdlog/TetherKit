@@ -4,7 +4,8 @@
  */
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { createGame, snapshot, startGame, stepGame } from '../src/host/game/session';
+import { MATRON_BANISH_SEC, SESSION_SEC, WAVE_LULL_SEC, WAVES, createGame, eyeOf, snapshot, startGame, stepGame } from '../src/host/game/session';
+import type { GameEvent, GameState, Ghost } from '../src/host/game/types';
 import { capturedKinds } from '../src/shared/phantom-protocol';
 import { jarSlots, newCaptures } from '../src/controller/jars';
 import { capturePoint } from '../src/host/capture-path';
@@ -162,5 +163,142 @@ describe('candles that react to entities (G2.4)', () => {
         },
       ),
     );
+  });
+});
+
+describe('three waves and the Matron (G3)', () => {
+  const DT = 1 / 60;
+  const up = { x: 0, y: 1, z: 0 };
+
+  /** One step aimed at the ceiling, with every entity held 20 m away so nothing touches or locks. */
+  function quietStep(state: GameState): GameEvent[] {
+    const events = stepGame(state, { dir: up, uvHeld: false }, DT);
+    for (const g of state.ghosts) if (g.kind !== 'matron') g.pos.z = state.playerZ - 20;
+    return events;
+  }
+
+  function waveTimes(state: GameState, until: number): [number, number][] {
+    const seen: [number, number][] = [];
+    for (let i = 0; i < 60 * 120 && state.elapsed < until && state.phase === 'playing'; i++) {
+      for (const e of quietStep(state)) if (e.type === 'wave') seen.push([e.wave, state.elapsed]);
+    }
+    return seen;
+  }
+
+  function aimAt(state: GameState, ghost: Ghost) {
+    const eye = eyeOf(state);
+    const d = { x: ghost.pos.x - eye.x, y: ghost.pos.y - eye.y, z: ghost.pos.z - eye.z };
+    const len = Math.hypot(d.x, d.y, d.z);
+    return { x: d.x / len, y: d.y / len, z: d.z / len };
+  }
+
+  it('a 90 s hunt with nothing banished starts waves 1, 2 and 3 on their deadlines', () => {
+    expect([SESSION_SEC, WAVE_LULL_SEC, MATRON_BANISH_SEC]).toEqual([90, 2.5, 4]);
+    expect(WAVES.reduce((n, w) => n + w.slots.length, 0)).toBe(6);
+    const state = createGame();
+    startGame(state);
+    expect(state.total).toBe(6);
+    const seen = waveTimes(state, 89);
+    expect(seen.map(([w]) => w)).toEqual([1, 2, 3]);
+    expect(seen[1]![1]).toBeGreaterThanOrEqual(30);
+    expect(seen[1]![1]).toBeLessThanOrEqual(30 + DT + 1e-9);
+    expect(seen[2]![1]).toBeGreaterThanOrEqual(60);
+    expect(seen[2]![1]).toBeLessThanOrEqual(60 + DT + 1e-9);
+    expect(snapshot(state).wave).toBe(3);
+  });
+
+  it('clearing a wave early starts the next one 2.5 s later', () => {
+    const state = createGame();
+    startGame(state);
+    waveTimes(state, 12);
+    expect(state.ghosts.filter((g) => g.state !== 'banished')).toHaveLength(2);
+    for (const g of state.ghosts) g.banish = 2;
+    quietStep(state);
+    expect(state.banished).toBe(2);
+    const clearedAt = state.elapsed;
+    const next = waveTimes(state, 25).find(([w]) => w === 2)!;
+    expect(next[1] - clearedAt).toBeGreaterThanOrEqual(WAVE_LULL_SEC - 1e-9);
+    expect(next[1] - clearedAt).toBeLessThanOrEqual(WAVE_LULL_SEC + DT + 1e-9);
+  });
+
+  it('the Matron spawns when wave 3 starts even with 2 entities already active', () => {
+    const state = createGame();
+    startGame(state);
+    waveTimes(state, 61.6);
+    const others = state.ghosts.filter((g) => g.kind !== 'matron' && g.state !== 'banished');
+    expect(others.length).toBe(2);
+    expect(state.ghosts.some((g) => g.kind === 'matron')).toBe(true);
+  });
+
+  it('one step after a jump from 29.9 s to 61 s starts wave 2 and then wave 3', () => {
+    const state = createGame();
+    startGame(state);
+    waveTimes(state, 29.9);
+    state.elapsed = 61;
+    const waves = quietStep(state).flatMap((e) => (e.type === 'wave' ? [e.wave] : []));
+    expect(waves).toEqual([2, 3]);
+  });
+
+  /** Jumps to the final wave with only the Matron in play, 8 m ahead at x = 0.4. */
+  function matronAlone(): { state: GameState; matron: Ghost } {
+    const state = createGame();
+    startGame(state);
+    quietStep(state);
+    state.elapsed = 60;
+    for (let i = 0; i < 600 && !state.ghosts.some((g) => g.kind === 'matron'); i++) quietStep(state);
+    if (!state.ghosts.some((g) => g.kind === 'matron')) throw new Error('no Matron 10 s into the final wave');
+    state.ghosts = state.ghosts.filter((g) => g.kind === 'matron');
+    state.queue = [];
+    const matron = state.ghosts[0]!;
+    matron.pos.z = state.playerZ - 8;
+    matron.pos.x = matron.laneX = 0.4;
+    return { state, matron };
+  }
+
+  it('the Matron needs 4 s of UV on a lock and blinks once, at half progress, breaking the lock', () => {
+    const { state, matron } = matronAlone();
+    let lockedUv = 0;
+    let blinks = 0;
+    let blinkChecked = false;
+    const banished = (g: Ghost) => g.state === 'banished';
+    for (let i = 0; i < 60 * 12 && !banished(matron); i++) {
+      const xBefore = matron.pos.x;
+      const wasLocked = state.lockedId === matron.id;
+      const events = stepGame(state, { dir: aimAt(state, matron), uvHeld: true }, DT);
+      if (wasLocked && (state.lockedId === matron.id || banished(matron))) lockedUv += DT;
+      for (const e of events) {
+        if (e.type !== 'blink') continue;
+        blinks++;
+        expect(e.id).toBe(matron.id);
+        expect(matron.blinked).toBe(true);
+        expect(state.lockedId).toBeNull();
+        expect(Math.sign(matron.pos.x)).toBe(-Math.sign(xBefore));
+        expect(Math.abs(matron.pos.x)).toBeGreaterThanOrEqual(Math.abs(xBefore));
+        blinkChecked = true;
+      }
+    }
+    expect(matron.state).toBe('banished');
+    expect(blinkChecked).toBe(true);
+    expect(blinks).toBe(1);
+    expect(lockedUv).toBeGreaterThanOrEqual(MATRON_BANISH_SEC - 2 * DT);
+    expect(state.captured).toEqual(['matron']);
+  });
+
+  it('banishing the Matron while another entity is loose does not win', () => {
+    const state = createGame();
+    startGame(state);
+    waveTimes(state, 61.6);
+    state.banished = 4; // as if four of the five were already caught
+    const matron = state.ghosts.find((g) => g.kind === 'matron')!;
+    const other = state.ghosts.find((g) => g.kind !== 'matron' && g.state !== 'banished')!;
+    state.ghosts = [matron, other];
+    state.queue = [];
+    matron.banish = 2;
+    quietStep(state);
+    expect(state.banished).toBe(5);
+    expect(state.phase).toBe('playing');
+    other.banish = 2;
+    quietStep(state);
+    expect(state.phase).toBe('won');
   });
 });

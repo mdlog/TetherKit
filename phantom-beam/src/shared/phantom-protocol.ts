@@ -38,16 +38,18 @@ export interface PhantomSync extends Record<string, unknown> {
   scares: boolean;
   /** Kinds caught this hunt, in banish order (haunting G1). */
   captured: EntityKind[];
+  /** The current wave, 1–3 (0 in the lobby); haunting G3. */
+  wave: number;
 }
 
 export const initialPhantomSync: PhantomSync = {
   phase: 'lobby',
   lostReason: null,
-  timeLeft: 60,
+  timeLeft: 90,
   sanity: 100,
   score: 0,
   banished: 0,
-  total: 4,
+  total: 6,
   progress: 0,
   locked: false,
   touching: false,
@@ -57,6 +59,14 @@ export const initialPhantomSync: PhantomSync = {
   scareKind: 'wraith',
   scares: true,
   captured: [],
+  wave: 0,
+};
+
+/** The card both screens show when a wave starts (haunting G3). */
+export const WAVE_TITLES: Readonly<Record<number, string>> = {
+  1: 'WAVE 1 · THE CORRIDOR STIRS',
+  2: 'WAVE 2 · THEY MULTIPLY',
+  3: 'FINAL WAVE · THE MATRON',
 };
 
 /**

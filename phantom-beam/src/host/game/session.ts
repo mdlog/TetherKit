@@ -8,7 +8,13 @@ import type { PhantomSync } from '../../shared/phantom-protocol';
 import { alignment, computeEmf } from './emf';
 import type { AimInput, GameEvent, GameState, Ghost, GhostKind, SpawnSlot, Vec3 } from './types';
 
-export const SESSION_SEC = 60;
+/** 90 s in three waves (haunting G3, written outside Kiro; was 60 s). */
+export const SESSION_SEC = 90;
+/** The pause between a cleared wave and the next. */
+export const WAVE_LULL_SEC = 2.5;
+/** The Matron needs twice the UV Surge of the others. */
+export const MATRON_BANISH_SEC = 4;
+export const MATRON_SPEED = 0.45;
 export const EYE_HEIGHT = 1.6;
 /** Eye position at the corridor entrance (where every hunt starts). */
 export const CAMERA: Vec3 = { x: 0, y: EYE_HEIGHT, z: 0 };
@@ -47,13 +53,20 @@ const MIMIC_DODGE_SPEED = 9;
 const MIMIC_DODGE_AFTER_SEC = 0.9;
 const WRAITH_SPAWN_AHEAD = 24;
 const MIMIC_SPAWN_AHEAD = 18;
+const MATRON_SPAWN_AHEAD = 20;
+/** The Matron's blink lands at least this far from the middle, so the beam has to find her again. */
+const MATRON_BLINK_MIN_X = 1.6;
 
-const SPAWN_PLAN: SpawnSlot[] = [
-  { kind: 'wraith', at: 1 },
-  { kind: 'mimic', at: 9 },
-  { kind: 'wraith', at: 20 },
-  { kind: 'mimic', at: 31 },
+/**
+ * The three waves. A wave starts on its deadline or `WAVE_LULL_SEC` after the corridor is cleared,
+ * whichever comes first; `at` counts from the wave's start.
+ */
+export const WAVES: ReadonlyArray<{ deadline: number; slots: SpawnSlot[] }> = [
+  { deadline: 0, slots: [{ kind: 'wraith', at: 1 }, { kind: 'wraith', at: 9 }] },
+  { deadline: 30, slots: [{ kind: 'mimic', at: 0.5 }, { kind: 'wraith', at: 6 }, { kind: 'mimic', at: 12 }] },
+  { deadline: 60, slots: [{ kind: 'matron', at: 1.5 }] },
 ];
+const TOTAL = WAVES.reduce((n, wave) => n + wave.slots.length, 0);
 
 export function createGame(): GameState {
   return {
@@ -63,10 +76,13 @@ export function createGame(): GameState {
     timeLeft: SESSION_SEC,
     sanity: 100,
     score: 0,
-    total: SPAWN_PLAN.length,
+    total: TOTAL,
     banished: 0,
     ghosts: [],
-    queue: SPAWN_PLAN.map((slot) => ({ ...slot })),
+    queue: [],
+    wave: 0,
+    waveStartedAt: 0,
+    waveClearedAt: null,
     nextId: 1,
     quietFor: 0,
     emf: 0,
@@ -80,7 +96,7 @@ export function createGame(): GameState {
   };
 }
 
-/** Resets everything and starts a fresh 60-second hunt at the corridor entrance. */
+/** Resets everything and starts a fresh 90-second hunt at the corridor entrance. */
 export function startGame(state: GameState): void {
   Object.assign(state, createGame(), { phase: 'playing' as const });
 }
@@ -95,13 +111,16 @@ export function walkedOf(state: GameState): number {
   return -state.playerZ;
 }
 
+const LANE_HALF_WIDTH: Record<GhostKind, number> = { wraith: 2.2, mimic: CORRIDOR_HALF_WIDTH, matron: 1 };
+const SPAWN_AHEAD: Record<GhostKind, number> = { wraith: WRAITH_SPAWN_AHEAD, mimic: MIMIC_SPAWN_AHEAD, matron: MATRON_SPAWN_AHEAD };
+const FLOAT_HEIGHT: Record<GhostKind, number> = { wraith: 1.7, mimic: 1.35, matron: 1.9 };
+
 function spawnGhost(state: GameState, kind: GhostKind, rand: () => number): Ghost {
-  const laneX = (rand() * 2 - 1) * (kind === 'wraith' ? 2.2 : CORRIDOR_HALF_WIDTH);
-  const ahead = kind === 'wraith' ? WRAITH_SPAWN_AHEAD : MIMIC_SPAWN_AHEAD;
+  const laneX = (rand() * 2 - 1) * LANE_HALF_WIDTH[kind];
   const ghost: Ghost = {
     id: state.nextId++,
     kind,
-    pos: { x: laneX, y: kind === 'wraith' ? 1.7 : 1.35, z: state.playerZ - ahead },
+    pos: { x: laneX, y: FLOAT_HEIGHT[kind], z: state.playerZ - SPAWN_AHEAD[kind] },
     state: 'stalking',
     reveal: 0,
     banish: 0,
@@ -112,6 +131,7 @@ function spawnGhost(state: GameState, kind: GhostKind, rand: () => number): Ghos
     dissolve: 0,
     cos: 0,
     distance: 99,
+    blinked: false,
   };
   state.ghosts.push(ghost);
   return ghost;
@@ -129,6 +149,11 @@ function moveGhost(ghost: Ghost, playerZ: number, dt: number, rand: () => number
     ghost.pos.z += (ghost.reveal > 0.5 ? WRAITH_LIT_SPEED : WRAITH_SPEED) * dt;
     ghost.pos.x = clamp(ghost.laneX + Math.sin(ghost.age * 0.9) * 0.9, -CORRIDOR_HALF_WIDTH, CORRIDOR_HALF_WIDTH);
     ghost.pos.y = 1.7 + Math.sin(ghost.age * 1.7) * 0.12;
+  } else if (ghost.kind === 'matron') {
+    // The Matron: larger and slower, she glides straight on with a slow sway.
+    ghost.pos.z += MATRON_SPEED * dt;
+    ghost.pos.x = clamp(ghost.laneX + Math.sin(ghost.age * 0.5) * 0.35, -CORRIDOR_HALF_WIDTH, CORRIDOR_HALF_WIDTH);
+    ghost.pos.y = 1.9 + Math.sin(ghost.age * 1.1) * 0.08;
   } else {
     // Shadow Mimic: strafes between walls; dodges if it sits in the beam's edge too long.
     const inEdge = ghost.cos > EDGE_COS && ghost.cos <= LOCK_COS;
@@ -179,12 +204,16 @@ export function stepGame(state: GameState, input: AimInput, dt: number, rand: ()
   state.timeLeft = Math.max(0, SESSION_SEC - state.elapsed);
   state.uvActive = input.uvHeld;
 
+  startDueWaves(state, events);
+
   // Spawning: follow the plan, but pull the next ghost forward when the corridor is quiet.
+  // The Matron does not wait for a free slot: she comes even with two others loose.
   let active = state.ghosts.filter((g) => g.state !== 'banished');
   state.quietFor = active.length === 0 ? state.quietFor + step : 0;
-  const next = state.queue[0];
-  if (next && active.length < MAX_ACTIVE && (state.elapsed >= next.at || (active.length === 0 && state.quietFor > 1.2))) {
-    state.queue.shift();
+  const due = state.queue.findIndex((slot) => state.elapsed >= slot.at && (slot.kind === 'matron' || active.length < MAX_ACTIVE));
+  const pick = due >= 0 ? due : state.queue.length > 0 && active.length === 0 && state.quietFor > 1.2 ? 0 : -1;
+  if (pick >= 0) {
+    const next = state.queue.splice(pick, 1)[0]!;
     const ghost = spawnGhost(state, next.kind, rand);
     events.push({ type: 'spawn', id: ghost.id, kind: ghost.kind });
     active = [...active, ghost];
@@ -213,7 +242,8 @@ export function stepGame(state: GameState, input: AimInput, dt: number, rand: ()
 
   // UV Surge: progress only on the locked ghost while the button is held.
   for (const ghost of active) {
-    if (ghost === lock && input.uvHeld) ghost.banish = Math.min(1, ghost.banish + step / BANISH_SEC);
+    const banishSec = ghost.kind === 'matron' ? MATRON_BANISH_SEC : BANISH_SEC;
+    if (ghost === lock && input.uvHeld) ghost.banish = Math.min(1, ghost.banish + step / banishSec);
     else ghost.banish = Math.max(0, ghost.banish - step * 0.35);
   }
 
@@ -229,16 +259,32 @@ export function stepGame(state: GameState, input: AimInput, dt: number, rand: ()
     if (!pinned) moveGhost(ghost, state.playerZ, step, rand, events);
   }
 
+  // The Matron's blink: at half progress she breaks the lock and appears on the other side, once.
+  for (const ghost of active) {
+    if (ghost.kind !== 'matron' || ghost.blinked || ghost.banish < 0.5 || ghost.state === 'banished') continue;
+    ghost.blinked = true;
+    const side = ghost.pos.x >= 0 ? -1 : 1;
+    ghost.pos.x = side * Math.max(MATRON_BLINK_MIN_X, Math.abs(ghost.pos.x));
+    ghost.laneX = ghost.pos.x;
+    ghost.reveal = 0;
+    if (lock === ghost) lock = null;
+    events.push({ type: 'blink', id: ghost.id });
+  }
+
   for (const ghost of active) {
     if (ghost.banish >= 1 && ghost.state !== 'banished') {
       ghost.state = 'banished';
       state.banished++;
       state.captured.push(ghost.kind);
-      state.score += 100 + Math.round(state.timeLeft);
+      state.score += (ghost.kind === 'matron' ? 300 : 100) + Math.round(state.timeLeft);
       events.push({ type: 'banished', id: ghost.id, kind: ghost.kind, pos: { ...ghost.pos } });
     }
   }
   const touchingCount = active.filter((g) => g.state === 'touching').length;
+  // Cleared: nothing left to spawn and nothing loose. The next wave comes after a short lull.
+  if (state.waveClearedAt === null && state.queue.length === 0 && !state.ghosts.some((g) => g.state !== 'banished')) {
+    state.waveClearedAt = state.elapsed;
+  }
 
   state.sanity = Math.max(0, state.sanity - touchingCount * TOUCH_DRAIN_PER_SEC * step);
   state.emf = emf;
@@ -265,6 +311,21 @@ export function stepGame(state: GameState, input: AimInput, dt: number, rand: ()
   return events;
 }
 
+/** Starts every wave whose time has come, in order (a clock jump can start several in one step). */
+function startDueWaves(state: GameState, events: GameEvent[]): void {
+  while (state.wave < WAVES.length) {
+    const next = WAVES[state.wave]!;
+    const afterClear = state.waveClearedAt === null ? Number.POSITIVE_INFINITY : state.waveClearedAt + WAVE_LULL_SEC;
+    const startAt = Math.min(next.deadline, afterClear);
+    if (state.elapsed < startAt) return;
+    state.wave++;
+    state.waveStartedAt = startAt;
+    state.waveClearedAt = null;
+    for (const slot of next.slots) state.queue.push({ kind: slot.kind, at: startAt + slot.at });
+    events.push({ type: 'wave', wave: state.wave });
+  }
+}
+
 /** Compact HUD / phone view of the game (scare fields are filled in by the host app). */
 export function snapshot(state: GameState): PhantomSync {
   return {
@@ -284,5 +345,6 @@ export function snapshot(state: GameState): PhantomSync {
     scareKind: 'wraith',
     scares: true,
     captured: [...state.captured],
+    wave: state.wave,
   };
 }

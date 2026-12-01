@@ -854,6 +854,76 @@ body.is-controller {
   }
 }
 
+/* Wave cards (haunting G3): a title that fades in over the corridor for 2 s, and slides down on the phone. */
+.pb-wave {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 22%;
+  z-index: 12;
+  display: grid;
+  justify-items: center;
+  pointer-events: none;
+}
+.pb-wave__card {
+  margin: 0;
+  padding: 0.6rem 1.4rem;
+  border-block: 1px solid rgba(127, 232, 255, 0.45);
+  background: linear-gradient(90deg, transparent, rgba(4, 10, 18, 0.82) 18%, rgba(4, 10, 18, 0.82) 82%, transparent);
+  color: #dff8ff;
+  font-weight: 900;
+  font-size: clamp(1rem, 2.6vw, 1.9rem);
+  letter-spacing: 0.32em;
+  text-align: center;
+  text-shadow: 0 0 18px rgba(127, 232, 255, 0.75);
+  animation: pb-wave-card 2s ease-out forwards;
+}
+.pb-wave__card.is-final,
+.pc-wave__card.is-final {
+  border-color: rgba(195, 162, 255, 0.6);
+  color: #f1e9ff;
+  text-shadow: 0 0 20px rgba(195, 162, 255, 0.9);
+}
+@keyframes pb-wave-card {
+  0% { opacity: 0; letter-spacing: 0.6em; }
+  18% { opacity: 1; letter-spacing: 0.32em; }
+  78% { opacity: 1; }
+  100% { opacity: 0; }
+}
+.pc-wave {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: max(3.4rem, calc(env(safe-area-inset-top) + 3rem));
+  z-index: 70;
+  display: grid;
+  justify-items: center;
+  padding: 0 12px;
+  pointer-events: none;
+}
+.pc-wave__card {
+  margin: 0;
+  max-width: 100%;
+  padding: 0.55rem 1rem;
+  border-radius: 10px;
+  border: 1px solid rgba(127, 232, 255, 0.45);
+  background: rgba(4, 10, 18, 0.9);
+  color: #dff8ff;
+  font-weight: 900;
+  font-size: 0.82rem;
+  letter-spacing: 0.18em;
+  text-align: center;
+  text-shadow: 0 0 12px rgba(127, 232, 255, 0.7);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.6);
+  animation: pc-wave-card 1.8s ease-out forwards;
+}
+@keyframes pc-wave-card {
+  0% { opacity: 0; transform: translateY(-140%); }
+  16% { opacity: 1; transform: translateY(0); }
+  80% { opacity: 1; transform: translateY(0); }
+  100% { opacity: 0; transform: translateY(0); }
+}
+
 /* Phone jump scare. */
 .pc-scare {
   position: fixed;
@@ -878,6 +948,8 @@ body.is-controller {
   .pb-scare img,
   .pc-scare,
   .pc-scare img,
+  .pb-wave__card,
+  .pc-wave__card,
   .pc-light,
   .pb-stat.is-walking small::after {
     animation: none !important;

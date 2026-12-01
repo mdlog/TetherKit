@@ -8,6 +8,7 @@ import {
   emfLevel,
   formatTime,
   initialPhantomSync,
+  WAVE_TITLES,
   type PhantomSync,
   type ScareKind,
 } from '../shared/phantom-protocol';
@@ -52,6 +53,13 @@ export default function HostApp() {
   const [governor] = useState(() => new QualityGovernor(qualityFromQuery(window.location.search)));
   const [quality, setQuality] = useState<{ level: QualityLevel; auto: boolean }>(() => ({ level: governor.level, auto: governor.auto }));
   const [scare, setScare] = useState<Scare | null>(null);
+  // The card announcing each wave (haunting G3), shown for 2 s.
+  const [waveCard, setWaveCard] = useState<{ key: number; wave: number } | null>(null);
+  useEffect(() => {
+    if (!waveCard) return;
+    const id = setTimeout(() => setWaveCard(null), 2000);
+    return () => clearTimeout(id);
+  }, [waveCard]);
 
   // Clear the overlay when its animation is done.
   useEffect(() => {
@@ -137,10 +145,21 @@ export default function HostApp() {
           l.force = true;
           break;
         case 'touch-start':
-          if (!triggerScare(event.kind, false, now)) {
+          // The Matron's touch is always the big scare (a Wraith face, held longer).
+          if (!triggerScare(event.kind === 'matron' ? 'wraith' : event.kind, event.kind === 'matron', now)) {
             host.sendFeedback({ audioCue: 'warning', vibratePattern: [220] });
             audio.shriek();
           }
+          l.force = true;
+          break;
+        case 'wave':
+          setWaveCard({ key: now, wave: event.wave });
+          audio.toll();
+          l.force = true;
+          break;
+        case 'blink':
+          // The Matron vanishes from the beam and reappears across the corridor (the engine shakes the view).
+          audio.shriek();
           l.force = true;
           break;
         case 'won':
@@ -150,7 +169,8 @@ export default function HostApp() {
           break;
         case 'lost': {
           const toucher = game.ghosts.find((g) => g.state === 'touching');
-          if (!(event.reason === 'sanity' && triggerScare(toucher?.kind ?? 'wraith', true, now))) {
+          const kind = toucher?.kind === 'mimic' ? 'mimic' : 'wraith';
+          if (!(event.reason === 'sanity' && triggerScare(kind, true, now))) {
             host.sendFeedback({ audioCue: 'warning', vibratePattern: [700] });
           }
           audio.lose();
@@ -164,7 +184,7 @@ export default function HostApp() {
 
     // Downstream EMF + state, capped at 15 Hz (FR-PHAN-02).
     const snap: PhantomSync = { ...snapshot(game), scare: l.scareCount, scareKind: l.scareKind, scares: scaresOn };
-    const key = `${snap.phase}|${Math.ceil(snap.timeLeft)}|${snap.sanity}|${snap.banished}|${snap.score}|${snap.locked}|${snap.touching}|${snap.depth}|${snap.walking}|${snap.scare}|${snap.scares}`;
+    const key = `${snap.phase}|${Math.ceil(snap.timeLeft)}|${snap.sanity}|${snap.banished}|${snap.score}|${snap.locked}|${snap.touching}|${snap.depth}|${snap.walking}|${snap.scare}|${snap.scares}|${snap.wave}`;
     const force = l.force || Math.abs(snap.progress - l.sentProgress) > 0.04 || key !== l.sentKey;
     if (host.isConnected && l.throttle.offer(now, game.emf, force)) {
       host.sendFeedback({ emfIntensity: Math.round(game.emf * 1000) / 1000, syncState: snap });
@@ -217,6 +237,7 @@ export default function HostApp() {
     loop.current.lastStep = 0;
     loop.current.lastScareAt = Number.NEGATIVE_INFINITY;
     setScare(null);
+    setWaveCard(null);
     host.sendFeedback({ audioCue: 'click', vibratePattern: [30, 50, 30] });
   };
 
@@ -382,7 +403,7 @@ export default function HostApp() {
               <li>Pair a phone with the QR code — or open the Virtual Phone. Turn the lights off.</li>
               <li>You walk deeper into the corridor on your own. Sweep the phone like a flashlight: the EMF meter clicks faster, and whispers come from the side the entity is on.</li>
               <li>Lock the beam on a revealed ghost and hold <b>UV SURGE</b> for 2 seconds — you stop walking, and your phone screen blazes UV.</li>
-              <li>Purify all 4 entities in 60 seconds. Don’t let them touch you.</li>
+              <li>Survive three waves in 90 seconds and purify all 6 entities — the Matron comes last. Don’t let them touch you.</li>
             </ol>
             <button type="button" className="pb-cta" onClick={startHunt}>
               START HUNT
@@ -435,6 +456,14 @@ export default function HostApp() {
           />
         </div>
         <LinkedBurst state={state} label="EMF reader linked" />
+
+        <div className="pb-wave" role="status">
+          {waveCard && hud.phase === 'playing' && (
+            <p key={waveCard.key} className={`pb-wave__card ${waveCard.wave >= 3 ? 'is-final' : ''}`}>
+              {WAVE_TITLES[waveCard.wave]}
+            </p>
+          )}
+        </div>
 
         {scare && (
           <div key={scare.key} className={`pb-scare ${scare.big ? 'pb-scare--big' : ''}`} aria-hidden>

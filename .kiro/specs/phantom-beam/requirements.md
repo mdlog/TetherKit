@@ -2,7 +2,7 @@
 
 ## Introduction
 
-`phantom-beam` is the second app on `tetherkit-core`, deliberately unlike the first. It is a 60-second asymmetric horror game. The desktop shows a dark gothic corridor, and the phone is the player's flashlight and EMF meter. Upstream, phone motion sweeps the beam. Downstream, ghost proximity drives Geiger clicks, haptics and LEDs on the phone. Source: PRD §6.3 (FR-PHAN-01..05) and persona Dina.
+`phantom-beam` is the second app on `tetherkit-core`, deliberately unlike the first. It is a 90-second asymmetric horror game *(changed outside Kiro, 2026-12-01, by the phantom-haunting upgrade; before: 60 seconds)*. The desktop shows a dark gothic corridor, and the phone is the player's flashlight and EMF meter. Upstream, phone motion sweeps the beam. Downstream, ghost proximity drives Geiger clicks, haptics and LEDs on the phone. Source: PRD §6.3 (FR-PHAN-01..05) and persona Dina.
 
 ## Glossary
 
@@ -32,7 +32,7 @@
 
 #### Acceptance Criteria
 
-1. THE game SHALL spawn 4 entities (Wraith, Mimic, Wraith, Mimic) at planned times, ahead of the player's current position, with at most 2 active, and pull the next spawn forward when the corridor has been empty for 1.2 s.
+1. THE game SHALL spawn 6 entities in three waves, ahead of the player's current position: wave 1 two Wraiths, wave 2 a Mimic, a Wraith and a Mimic, and the final wave the Matron. Each wave SHALL start at its deadline (0 s, 30 s, 60 s) or 2.5 s after the previous wave is cleared, whichever comes first. At most 2 entities SHALL be active, except that the Matron comes even when 2 are; THE game SHALL pull the next spawn forward when the corridor has been empty for 1.2 s. THE Matron SHALL need 4 s of UV Surge, and at half progress she SHALL break the lock once and reappear on the other side of the corridor. *(Changed outside Kiro, 2026-12-01, by the phantom-haunting upgrade. Before: 4 entities (Wraith, Mimic, Wraith, Mimic) at planned times.)*
 2. EVERY frame, THE Host SHALL compute, for each active entity, `d = clamp(distance / 22)` and `emf = clamp((1 − d)·0.65 + max(0, cosθ)·0.35)`, and use the maximum.
 3. THE Host SHALL send EMF to the phone at most 15 times per second (≥ 66 ms apart), early when it changes by more than 0.03, and as a heartbeat at least every 250 ms.
 4. AN entity's visibility SHALL rise when it is inside the beam (cosθ > 0.90) and partially at the edge (0.80–0.90). Fog SHALL keep entities beyond about 20 m unrevealed.
@@ -61,7 +61,7 @@
 
 #### Acceptance Criteria
 
-1. WHEN all 4 entities are banished before 60 s, THE game SHALL show "AREA PURIFIED" on both screens and add a sanity + time bonus.
+1. WHEN all 6 entities are banished before 90 s *(changed outside Kiro, 2026-12-01; before: 4 entities, 60 s)*, THE game SHALL show "AREA PURIFIED" on both screens and add a sanity + time bonus.
 2. WHEN an entity reaches the player (< 1.6 m), it SHALL drain 20 sanity/s per touching entity, with a red throbbing vignette and camera shake.
 3. IF sanity reaches 0, THEN the game SHALL show "SANITY LOST". IF time runs out, THEN it SHALL show "TIME'S UP".
 4. WHEN either screen presses START HUNT / PLAY AGAIN (or Enter), BOTH screens SHALL start a new session.

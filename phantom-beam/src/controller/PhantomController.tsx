@@ -2,7 +2,15 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties } from 're
 import type { ControllerState, TetherController } from 'tetherkit-core';
 import { ActionButton, ControllerStatusBar, HoldButton, LinkNotice, PoseDot, TouchPad, useSyncState } from 'tetherkit-core/react';
 import { GeigerCounter, emfColor, leanFromAim, steadyGlow } from '../audio/GeigerCounter';
-import { PhantomAction, capturedKinds, formatTime, initialPhantomSync, type EntityKind, type ScareKind } from '../shared/phantom-protocol';
+import {
+  PhantomAction,
+  WAVE_TITLES,
+  capturedKinds,
+  formatTime,
+  initialPhantomSync,
+  type EntityKind,
+  type ScareKind,
+} from '../shared/phantom-protocol';
 import { scareFaceUrl } from '../shared/scare-face';
 import { CaptureOverlay, SEAL_MS } from './CaptureOverlay';
 import { EmfMeter } from './EmfMeter';
@@ -114,6 +122,22 @@ export function PhantomController({ controller, state }: PhantomControllerProps)
     return () => clearTimeout(id);
   }, [phoneScare]);
 
+  // Waves (haunting G3): each new wave slides a card in for 1.8 s with one buzz.
+  const [waveCard, setWaveCard] = useState<{ key: number; wave: number } | null>(null);
+  const lastWave = useRef(sync.wave);
+  useEffect(() => {
+    const previous = lastWave.current;
+    lastWave.current = sync.wave;
+    if (sync.phase !== 'playing' || sync.wave <= previous || !WAVE_TITLES[sync.wave]) return;
+    setWaveCard({ key: performance.now(), wave: sync.wave });
+    controller.feedback.vibrate([120], 0.6);
+  }, [controller, sync.phase, sync.wave]);
+  useEffect(() => {
+    if (!waveCard) return;
+    const id = setTimeout(() => setWaveCard(null), 1800);
+    return () => clearTimeout(id);
+  }, [waveCard]);
+
   // Captures (haunting G1): every newly banished entity swirls into a jar here, one at a time.
   const captured = capturedKinds(sync.captured);
   const capturedKey = captured.join(',');
@@ -177,6 +201,13 @@ export function PhantomController({ controller, state }: PhantomControllerProps)
           <img src={scareFaceUrl(phoneScare.kind)} alt="" />
         </div>
       )}
+      <div className="pc-wave" role="status">
+        {waveCard && playing && (
+          <p key={waveCard.key} className={`pc-wave__card ${waveCard.wave >= 3 ? 'is-final' : ''}`}>
+            {WAVE_TITLES[waveCard.wave]}
+          </p>
+        )}
+      </div>
       <ControllerStatusBar controller={controller} state={state} recenterLabel="Recenter beam" hapticTest muteToggle />
       <LinkNotice controller={controller} state={state} />
       {!linked && (
