@@ -4,6 +4,8 @@
  * mirrors the result into lights, sprites and particles.
  */
 import * as THREE from 'three';
+import type { EntityKind } from '../shared/phantom-protocol';
+import { capturePoint } from './capture-path';
 import { aimDirection } from './game/emf';
 import { createGame, eyeOf, startGame, stepGame, walkedOf } from './game/session';
 import type { GameEvent, GameState, Ghost } from './game/types';
@@ -46,6 +48,23 @@ interface Burst {
   age: number;
 }
 
+/** A banished entity streaming into the player's hands (haunting G1.1). */
+interface CaptureStream {
+  points: THREE.Points;
+  /** Where each particle leaves from (around the entity), xyz per particle. */
+  starts: Float32Array;
+  delays: Float32Array;
+  color: THREE.Color;
+  age: number;
+}
+
+const STREAM_COUNT = 140;
+const STREAM_MAX_DELAY = 0.25;
+const STREAM_FLIGHT = 0.6;
+/** Where the hands are, in camera space: low and just in front of the lens. */
+const HANDS = new THREE.Vector3(0, -0.55, -1.2);
+const STREAM_COLORS: Record<EntityKind, number> = { wraith: 0x7fe8ff, mimic: 0xff2a4a, matron: 0xc3a2ff };
+
 const BEAM_VERTEX = /* glsl */ `
   varying float vAlong;
   varying float vEdge;
@@ -81,6 +100,8 @@ export class CorridorEngine {
   private readonly dust: THREE.Points;
   private readonly ghostViews = new Map<number, GhostView>();
   private readonly bursts: Burst[] = [];
+  private readonly streams: CaptureStream[] = [];
+  private readonly handsWorld = new THREE.Vector3();
   private readonly textures: Record<'wraith' | 'mimic' | 'glow', THREE.Texture>;
   private readonly observer: ResizeObserver;
   private raf = 0;
@@ -249,8 +270,13 @@ export class CorridorEngine {
 
     this.updateDust(dt);
     this.syncGhosts(t);
-    for (const event of events) if (event.type === 'banished') this.spawnBurst(event.pos);
+    for (const event of events) {
+      if (event.type !== 'banished') continue;
+      this.spawnBurst(event.pos);
+      this.spawnCaptureStream(event.pos, event.kind);
+    }
     this.updateBursts(dt);
+    this.updateCaptureStreams(dt);
 
     this.renderer.render(this.scene, this.camera);
     this.callbacks.onFrame(this.game, events, now);
@@ -325,7 +351,8 @@ export class CorridorEngine {
   }
 
   private spawnBurst(pos: { x: number; y: number; z: number }): void {
-    const count = 160;
+    // Smaller than before the haunting upgrade: most of the entity now streams into the hands.
+    const count = 40;
     const positions = new Float32Array(count * 3);
     const velocities = new Float32Array(count * 3);
     for (let i = 0; i < count; i++) {
@@ -375,6 +402,74 @@ export class CorridorEngine {
         burst.points.geometry.dispose();
         material.dispose();
         this.bursts.splice(i, 1);
+      }
+    }
+  }
+
+  private spawnCaptureStream(pos: { x: number; y: number; z: number }, kind: EntityKind): void {
+    const starts = new Float32Array(STREAM_COUNT * 3);
+    const delays = new Float32Array(STREAM_COUNT);
+    for (let i = 0; i < STREAM_COUNT; i++) {
+      // A loose cloud the size of the entity's body.
+      starts[i * 3] = pos.x + (Math.random() - 0.5) * 0.7;
+      starts[i * 3 + 1] = pos.y + (Math.random() - 0.5) * 1.1;
+      starts[i * 3 + 2] = pos.z + (Math.random() - 0.5) * 0.4;
+      delays[i] = Math.random() * STREAM_MAX_DELAY;
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(starts.slice(), 3));
+    // Additive blending: a black particle is invisible, so per-particle colour is per-particle fade.
+    geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(STREAM_COUNT * 3), 3));
+    const material = new THREE.PointsMaterial({
+      map: this.textures.glow,
+      size: 0.17,
+      vertexColors: true,
+      transparent: true,
+      depthWrite: false,
+      depthTest: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const points = new THREE.Points(geometry, material);
+    points.frustumCulled = false;
+    points.renderOrder = 10;
+    this.scene.add(points);
+    this.streams.push({ points, starts, delays, color: new THREE.Color(STREAM_COLORS[kind]), age: 0 });
+  }
+
+  private updateCaptureStreams(dt: number): void {
+    if (this.streams.length === 0) return;
+    // The hands move with the camera, so the target is recomputed every frame.
+    this.handsWorld.copy(HANDS);
+    this.camera.localToWorld(this.handsWorld);
+    const target = { x: this.handsWorld.x, y: this.handsWorld.y, z: this.handsWorld.z };
+    for (let i = this.streams.length - 1; i >= 0; i--) {
+      const stream = this.streams[i]!;
+      stream.age += dt;
+      const positions = stream.points.geometry.getAttribute('position') as THREE.BufferAttribute;
+      const colors = stream.points.geometry.getAttribute('color') as THREE.BufferAttribute;
+      const pos = positions.array as Float32Array;
+      const col = colors.array as Float32Array;
+      for (let j = 0; j < STREAM_COUNT; j++) {
+        const t = (stream.age - stream.delays[j]!) / STREAM_FLIGHT;
+        const start = { x: stream.starts[j * 3]!, y: stream.starts[j * 3 + 1]!, z: stream.starts[j * 3 + 2]! };
+        const p = capturePoint(start, target, t, j);
+        pos[j * 3] = p.x;
+        pos[j * 3 + 1] = p.y;
+        pos[j * 3 + 2] = p.z;
+        // Fade in over the first 8% of the flight, out over the last 25%, and gone on arrival.
+        // Above 1 on purpose: overlapping additive particles read as a bright core.
+        const glow = t <= 0 || t >= 1 ? 0 : 1.6 * Math.min(1, t / 0.08, (1 - t) / 0.25);
+        col[j * 3] = stream.color.r * glow;
+        col[j * 3 + 1] = stream.color.g * glow;
+        col[j * 3 + 2] = stream.color.b * glow;
+      }
+      positions.needsUpdate = true;
+      colors.needsUpdate = true;
+      if (stream.age > STREAM_MAX_DELAY + STREAM_FLIGHT + 0.05) {
+        this.scene.remove(stream.points);
+        stream.points.geometry.dispose();
+        (stream.points.material as THREE.PointsMaterial).dispose();
+        this.streams.splice(i, 1);
       }
     }
   }

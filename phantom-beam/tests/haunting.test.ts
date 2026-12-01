@@ -7,6 +7,8 @@ import { describe, expect, it } from 'vitest';
 import { createGame, snapshot, startGame, stepGame } from '../src/host/game/session';
 import { capturedKinds } from '../src/shared/phantom-protocol';
 import { jarSlots, newCaptures } from '../src/controller/jars';
+import { capturePoint } from '../src/host/capture-path';
+import type { Vec3 } from '../src/host/game/types';
 
 const ahead = { x: 0, y: 0, z: -1 };
 
@@ -51,3 +53,40 @@ describe('the phone jar shelf (G1.2, G1.3)', () => {
     expect(jarSlots([], Number.NaN)).toHaveLength(8);
   });
 });
+
+describe('the desktop capture stream path (G1.1)', () => {
+  const vec = fc.record({
+    x: fc.double({ min: -20, max: 20, noNaN: true }),
+    y: fc.double({ min: -5, max: 5, noNaN: true }),
+    z: fc.double({ min: -64, max: 5, noNaN: true }),
+  });
+
+  it('starts exactly at the entity and ends exactly at the hands', () => {
+    const start = { x: 1, y: 1.6, z: -12 };
+    const target = { x: 0.2, y: 1.1, z: -2 };
+    expect(capturePoint(start, target, 0, 7)).toEqual(start);
+    expect(capturePoint(start, target, -1, 7)).toEqual(start);
+    expect(capturePoint(start, target, Number.NaN, 7)).toEqual(start);
+    expect(capturePoint(start, target, 1, 7)).toEqual(target);
+    expect(capturePoint(start, target, 3, 7)).toEqual(target);
+  });
+
+  it('every point lies within 0.6 m of the straight line from entity to hands', () => {
+    fc.assert(
+      fc.property(vec, vec, fc.double({ min: 0, max: 1, noNaN: true }), fc.integer({ min: 0, max: 1000 }), (start, target, t, seed) => {
+        const p = capturePoint(start, target, t, seed);
+        expect(distanceToSegment(p, start, target)).toBeLessThanOrEqual(0.6 + 1e-9);
+      }),
+    );
+  });
+});
+
+function distanceToSegment(p: Vec3, a: Vec3, b: Vec3): number {
+  const ab = { x: b.x - a.x, y: b.y - a.y, z: b.z - a.z };
+  const len2 = ab.x * ab.x + ab.y * ab.y + ab.z * ab.z;
+  const u = len2 === 0 ? 0 : Math.max(0, Math.min(1, ((p.x - a.x) * ab.x + (p.y - a.y) * ab.y + (p.z - a.z) * ab.z) / len2));
+  const dx = p.x - (a.x + ab.x * u);
+  const dy = p.y - (a.y + ab.y * u);
+  const dz = p.z - (a.z + ab.z * u);
+  return Math.sqrt(dx * dx + dy * dy + dz * dz);
+}

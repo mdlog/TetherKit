@@ -11,7 +11,8 @@
     "test:pairing": "playwright test tests/pairing.spec.ts",
     "test:link": "playwright test tests/link.spec.ts",
     "test:phantom": "playwright test tests/phantom.spec.ts --workers=1",
-    "measure:latency": "tsx scripts/measure-latency.ts"
+    "measure:latency": "tsx scripts/measure-latency.ts",
+    "shots:phantom": "tsx scripts/phantom-shots.ts"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.1",
