@@ -39,8 +39,11 @@ describe('P18 Diagnostics are privacy-safe (first half: summarizeCandidate)', ()
         const summary = summarizeCandidate(line(c));
         expect(summary).toEqual({ type: c.typ, protocol: c.transport.toLowerCase(), mdns: c.address.endsWith('.local') });
         const out = JSON.stringify(summary);
+        // The output is only this fixed vocabulary, so a random secret that happens to spell part
+        // of it ("prot" in "protocol", a ufrag of "host") is a coincidence, not a leak.
+        const vocabulary = '{"type":"host","srflx","prflx","relay","protocol":"udp","tcp","mdns":true,false}';
         for (const secret of [c.address, c.related?.address, c.ufrag, String(c.foundation)]) {
-          if (secret) expect(out).not.toContain(secret);
+          if (secret && !vocabulary.includes(secret)) expect(out).not.toContain(secret);
         }
         expect(out).not.toMatch(/\d/); // no port, priority or foundation digits at all
       }),

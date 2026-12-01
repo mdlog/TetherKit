@@ -112,9 +112,10 @@ Depends on `pairing-security`, which changes the same files. Order inside this s
     - _Requirements: 12.3_
   - [x] 6.2 Show the same flow with the Playwright MCP, and save the screenshots of the phone while linking, the host after the link, and the HUD details.
     - _Requirements: 12.4_
-  - [x] 6.3 `e2e/scripts/measure-latency.ts`.
-    - Measure the relay from Indonesia to US West against the production relay (two contexts on this machine, P2P blocked).
-    - Measure the one-machine lower bounds: local P2P and a local relay.
+    - Done without the MCP, which was not available in the Claude Code session: `link.spec.ts` saves the screenshots on every run, and copies are in `docs/screenshots/` (`link-phone-queued.png`, `link-host-details.png`, `link-phone-expired.png`).
+  - [ ] 6.3 `e2e/scripts/measure-latency.ts`.
+    - **(owner)** Measure the relay from Indonesia to US West against the production relay (two contexts on this machine, P2P blocked). The script is ready; the agent's run against production was denied by its permission mode, so the owner runs the command in `docs/TESTING.md` (Latency) and fills in the row.
+    - [x] Measure the one-machine lower bounds: local P2P and a local relay.
     - _Requirements: 9.3, 12.5_
   - [x] 6.4 `docs/TESTING.md`:
     - the latency table (path, PRD target, p50, p95, setup, date, method), with only measured cells filled in and the owner's rows left empty;

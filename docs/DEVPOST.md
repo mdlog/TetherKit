@@ -46,7 +46,7 @@ You scan a QR code and the phone becomes a 60 Hz controller for the desktop page
 
 ### How I built it
 
-- **tetherkit-core** is the skeleton: pairing, transports, the sensor pipeline, feedback, and a small React UI kit. It is 16.2 KB gzipped against a 25 KB budget.
+- **tetherkit-core** is the skeleton: pairing, transports, the sensor pipeline, feedback, and a small React UI kit. It is 16.3 KB gzipped against a 25 KB budget.
 - **Two DataChannels.** `tether-sensor` is unordered with no retransmits, so a lost frame never delays a newer one. `tether-control` is reliable and carries actions, haptics and state sync.
 - **Fallbacks at every layer.** If WebRTC doesn't connect within 4 s, traffic goes through a WebSocket relay. If gyro permission is denied, or the page runs in an in-app browser, a touch trackpad takes over. On phones without the Vibration API (iOS), a Web Audio click and an edge glow stand in for it.
 - **Sensor math.** Pointing comes from the device's direction vector instead of raw Euler angles, so steep tilts don't flip. Deltas are wrapped to ±180° and smoothed by a One Euro filter: steady when the hand is still, nearly lag-free on a fast turn.
@@ -65,7 +65,7 @@ I built it in the Kiro IDE, starting from an EARS-style PRD and architecture doc
 
 ### Accomplishments that I'm proud of
 
-- A 16.2 KB (gzipped) core that carries two very different apps.
+- A 16.3 KB (gzipped) core that carries two very different apps.
 - Every feature can be tested on a single laptop through the Virtual Phone, which matters because judges may not pick up a phone.
 - 15 fast-check properties (33 tests) over the protocol, sensor math, feedback and game rules. The decoder is fuzzed with 2,000 runs per property and never throws.
 - Feedback goes both ways: the phone steers the desktop, and the desktop pushes EMF readings, haptics, audio and even a screen flash back into your hand.

@@ -531,7 +531,8 @@ export class TetherController {
           this.signal.close();
           this.signal = null;
           this.reconnectDelay = Math.max(this.reconnectDelay, 5000);
-          this.store.set({ status: 'reconnecting', error: 'Too many connection attempts from this network. Retrying…' });
+          // While the P2P link still works, only signaling retries: the phone keeps showing the link.
+          if (!this.acked) this.store.set({ status: 'reconnecting', error: 'Too many connection attempts from this network. Retrying…' });
           this.scheduleReconnect();
           break;
         }

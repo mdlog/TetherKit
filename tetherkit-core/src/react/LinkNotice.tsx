@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ActionOutcomeEvent, ControllerState, TetherController } from '../controller';
+import { nextNotice, type Notice } from './link-notice-state';
 
 /** Id of the hidden "waiting for the link" text that `ActionButton` points `aria-describedby` at. */
 export const LINK_WAIT_ID = 'tk-link-wait';
@@ -9,18 +10,7 @@ export interface LinkNoticeProps {
   state: ControllerState;
 }
 
-interface Notice {
-  text: string;
-  tone: 'wait' | 'ok' | 'error';
-  /** How long it stays, in ms; null while it reflects the current queue. */
-  ttl: number | null;
-}
-
 const ERROR_CUE = [30, 40, 30];
-
-function taps(n: number): string {
-  return `${n} tap${n === 1 ? '' : 's'}`;
-}
 
 /**
  * A short notice under the status bar that says what happened to taps made while the phone was
@@ -32,6 +22,8 @@ export function LinkNotice({ controller, state }: LinkNoticeProps) {
   const [notice, setNotice] = useState<Notice | null>(null);
   const batch = useRef({ sent: 0, expired: 0, rejected: null as string | null, scheduled: false });
   const lastQueued = useRef(0);
+  const queuedNow = useRef(state.queuedActions);
+  queuedNow.current = state.queuedActions;
 
   // Outcomes of one flush arrive together; collect them for one notice.
   useEffect(
@@ -47,15 +39,8 @@ export function LinkNotice({ controller, state }: LinkNoticeProps) {
         queueMicrotask(() => {
           const { sent, expired, rejected } = batch.current;
           batch.current = { sent: 0, expired: 0, rejected: null, scheduled: false };
-          if (expired) {
-            setNotice({ text: `${taps(expired)} ${expired === 1 ? 'was' : 'were'} not sent: the link took too long`, tone: 'error', ttl: 3000 });
-            controller.feedback.vibrate(ERROR_CUE, 0.5);
-          } else if (rejected) {
-            setNotice({ text: rejected === 'queue-full' ? 'Too many taps queued' : 'Not connected', tone: 'error', ttl: 2000 });
-            controller.feedback.vibrate(ERROR_CUE, 0.5);
-          } else if (sent) {
-            setNotice({ text: `Sent ${sent} queued tap${sent === 1 ? '' : 's'}`, tone: 'ok', ttl: 1500 });
-          }
+          setNotice((current) => nextNotice(current, { kind: 'outcomes', sent, expired, rejected }));
+          if (expired || rejected) controller.feedback.vibrate(ERROR_CUE, 0.5);
         });
       }),
     [controller],
@@ -64,20 +49,14 @@ export function LinkNotice({ controller, state }: LinkNoticeProps) {
   // While taps wait, the notice shows how many; a new one gives a light tick.
   const queued = state.queuedActions;
   useEffect(() => {
-    if (queued > lastQueued.current) {
-      setNotice({ text: `Linking… ${taps(queued)} queued`, tone: 'wait', ttl: null });
-      controller.feedback.vibrate([12], 0.25);
-    } else if (queued === 0) {
-      setNotice((current) => (current?.ttl === null ? null : current));
-    } else {
-      setNotice({ text: `Linking… ${taps(queued)} queued`, tone: 'wait', ttl: null });
-    }
+    if (queued > lastQueued.current) controller.feedback.vibrate([12], 0.25);
+    setNotice((current) => nextNotice(current, { kind: 'queued', queued }));
     lastQueued.current = queued;
   }, [controller, queued]);
 
   useEffect(() => {
     if (!notice || notice.ttl === null) return;
-    const timer = setTimeout(() => setNotice(null), notice.ttl);
+    const timer = setTimeout(() => setNotice((current) => nextNotice(current, { kind: 'timeout', queued: queuedNow.current })), notice.ttl);
     return () => clearTimeout(timer);
   }, [notice]);
 

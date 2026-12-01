@@ -111,6 +111,16 @@ describe('host link record', () => {
     expect(host.getState().linkHistory).toEqual([link]);
   });
 
+  it('when the phone leaves, the current link is cleared and the history keeps it', () => {
+    const { host, internals } = makeHost();
+    internals.handleSignal({ t: 'peer_ready' });
+    vi.advanceTimersByTime(4000);
+    const link = host.getState().link!;
+    internals.handleSignal({ t: 'peer_left', role: 'controller' });
+    expect(host.getState().link).toBeNull();
+    expect(host.getState().linkHistory).toEqual([link]);
+  });
+
   it('use_relay from the phone records the phone as decider, with its reason capped at 64 characters', () => {
     const { host, internals } = makeHost();
     internals.handleSignal({ t: 'peer_ready' });

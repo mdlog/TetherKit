@@ -107,7 +107,7 @@ function latencyText(stats: LatencyStats | null): string {
 /** The rows of the "Link details" panel, in display order. */
 export function linkDetails(record: LinkRecord | null, stats: LatencyStats | null): LinkDetailRow[] {
   const latency = { label: 'Latency', value: latencyText(stats) };
-  if (!record) return [{ label: 'Transport', value: 'No phone link yet' }, latency];
+  if (!record) return [{ label: 'Transport', value: 'No phone linked' }, latency];
   const rows: LinkDetailRow[] = [{ label: 'Transport', value: transportText(record) }];
   const session = record.fallback?.session ?? null;
   if (record.fallback) {

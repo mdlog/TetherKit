@@ -7,10 +7,10 @@ CI (`.github/workflows/ci.yml`) runs `pnpm install --frozen-lockfile`, `typechec
 ## Automated
 
 ```bash
-pnpm test           # 118 core tests (P1–P11, P16–P18, host and controller link) + 103 relay tests (P12–P15, TURN, examples) + 6 game-rule tests
+pnpm test           # 126 core tests (P1–P11, P16–P18, host and controller link) + 103 relay tests (P12–P15, TURN, examples) + 3 deck tests (queued zoom) + 6 game-rule tests
 pnpm typecheck      # all 5 packages (core, relay, both apps, e2e)
 pnpm build          # production builds + core bundle budget (fails above 25 KB gzip)
-pnpm size           # core 16.2 KB gzip against the 25 KB budget
+pnpm size           # core 16.3 KB gzip against the 25 KB budget
 pnpm test:layout    # Playwright: phone layout at nine sizes, six upright and three sideways (below)
 pnpm test:pairing   # Playwright: single-use pairing end to end (below)
 pnpm test:link      # Playwright: taps made while linking, delivered once or expired, and the HUD's Link details (below)
@@ -58,7 +58,7 @@ Every e2e spec fails on any uncaught page error or console error (`e2e/src/fixtu
 2. Within 1 s of the fallback, the desktop's **details** says `RELAY: <reason> (decided by desktop|phone)`.
 3. With every relay frame also dropped, the queued tap expires after the real 6 s TTL ("1 tap was not sent: the link took too long"), and the desktop never moves. A 60 s TTL mutant fails this test.
 
-Each run saves `link-phone-queued.png`, `link-host-details.png` and `link-phone-expired.png` to `e2e/screenshots/` (git-ignored). Result: 2 passed in about 10 s.
+Each run saves `link-phone-queued.png`, `link-host-details.png` and `link-phone-expired.png` to `e2e/screenshots/` (git-ignored). Copies from the final run are in [`docs/screenshots/`](screenshots/). Result: 2 passed in about 10 s.
 
 ## Browser checks with a repo command
 
@@ -180,10 +180,10 @@ It opens two connections and one room for about a minute. Expect a miss: an earl
 
 | Entry | Before | After | Change |
 | --- | --- | --- | --- |
-| `tetherkit-core` (budget 25 KB gzip) | 41.9 KB min / 13.2 KB gzip | 51.3 KB min / 16.2 KB gzip | +3.0 KB gzip |
-| `tetherkit-core/react` (core + QR encoder, React external) | 79.7 KB min / 25.9 KB gzip | 94.6 KB min / 31.6 KB gzip | +5.7 KB gzip |
+| `tetherkit-core` (budget 25 KB gzip) | 41.9 KB min / 13.2 KB gzip | 51.4 KB min / 16.3 KB gzip | +3.1 KB gzip |
+| `tetherkit-core/react` (core + QR encoder, React external) | 79.7 KB min / 25.9 KB gzip | 95.1 KB min / 31.8 KB gzip | +5.9 KB gzip |
 
-The design estimated about 1.4 KB for the core. The measured 3.0 KB also includes the host's link record and the TURN merge. The core stays well under the 25 KB budget.
+The design estimated about 1.4 KB for the core. The measured 3.1 KB also includes the host's link record and the TURN merge. The core stays well under the 25 KB budget.
 
 ## Manual device matrix (to do on real hardware before the deadline)
 

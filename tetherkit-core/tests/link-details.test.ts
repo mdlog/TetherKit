@@ -117,6 +117,6 @@ describe('link detail rows', () => {
 
   it('shows the latency statistics, or a dash', () => {
     expect(Object.fromEntries(linkDetails(null, { p50: 12.3, p95: 20.1, min: 8, n: 60 }).map((r) => [r.label, r.value])).Latency).toBe('p50 12.3 · p95 20.1 · min 8.0 ms (n = 60)');
-    expect(rows(null)).toEqual({ Transport: 'No phone link yet', Latency: '—' });
+    expect(rows(null)).toEqual({ Transport: 'No phone linked', Latency: '—' });
   });
 });

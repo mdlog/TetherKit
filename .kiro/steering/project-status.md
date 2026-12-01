@@ -10,7 +10,7 @@ Last updated: **2026-12-01 (WITA)**. Deadline: **Fri Dec 4, 2026, 2:00 PM PT = S
 | --- | --- |
 | Code: core, relay, tether-deck, phantom-beam | `main` at `7a275a1` and later. 122 unit/property tests (core 32, relay 84, game 6), two Playwright suites (`test:layout`, `test:pairing`), typecheck and builds green in CI (`.github/workflows/ci.yml`). Core 13.2 KB gzip |
 | Phone layout | **Done in Kiro, test-first** (plan step 1). `pnpm test:layout`: red 6/30 → green 30/30 (`docs/layout-guard-red.txt`, `-green.txt`). `check-phone-layout` hook. Design review in `docs/DESIGN_REVIEW.md` |
-| Specs | `pairing-security` **implemented and deployed** (tasks 1–10, 12, 13; 11.1–11.2 deferred). `controller-reliability` **implemented on branch `controller-reliability`, not merged or deployed** (owner tasks 3.7, 5.5, 6.6 open). Not implemented: `tetherkit-mcp` (step 4), `tetherkit-starter` |
+| Specs | `pairing-security` **implemented and deployed** (tasks 1–10, 12, 13; 11.1–11.2 deferred). `controller-reliability` **implemented on branch `controller-reliability`, not merged or deployed** (owner tasks 3.7, 5.5, the production row of 6.3, and 6.6 open). Not implemented: `tetherkit-mcp` (step 4), `tetherkit-starter` |
 | Playtester agent | **Done** (plan step 5). `.kiro/agents/playtester.json` (universal format, validated). `pnpm playtest <app>` runs it headless via Kiro CLI. Reports in `docs/playtests/`; comparison in `docs/KIRO_CLI_VS_IDE.md` |
 | Workspace MCP config | **Missing.** `.kiro/settings/mcp.json` (Playwright, later `tetherkit`) is blocked for the agent by a permission rule. The owner must add it |
 | Public GitHub repo | Done: https://github.com/mdlog/TetherKit (MIT detected, `/.kiro` visible) |
@@ -28,8 +28,12 @@ Last updated: **2026-12-01 (WITA)**. Deadline: **Fri Dec 4, 2026, 2:00 PM PT = S
   - screen-angle-aware pointing (P17) and landscape layouts for both controllers;
   - ICE diagnostics, the link record and the HUD's **details** panel with a plain-words hint;
   - strict `VITE_ICE_SERVERS` parsing (P18), and relay-minted short-lived TURN (Cloudflare or coturn) sent with `room_created`/`joined`;
-  - `pnpm test:link` (queued tap delivered once; queued tap expires) in CI, `e2e/scripts/measure-latency.ts`, and the latency table in `docs/TESTING.md`.
-  - Owner tasks left: 3.7 (try landscape on a real phone), 5.5 (create the TURN key and set the relay variables), 6.6 (real-device latency rows).
+  - `pnpm test:link` (queued tap delivered once; queued tap expires) in CI, tether-deck's first unit tests (queued zoom), `e2e/scripts/measure-latency.ts`, and the latency table in `docs/TESTING.md`.
+  - Owner tasks left:
+    - 3.7: try landscape on a real phone.
+    - 5.5: create the TURN key and set the relay variables.
+    - 6.3: measure the production relay row; the command is in `docs/TESTING.md`, Latency.
+    - 6.6: fill in the real-device latency rows.
 
 - **2026-12-01, outside Kiro (Claude Code, after the Kiro credits ran out):**
   - **`pairing-security` implemented** from Kiro's tasks.md, branch `pairing-security`, PR #1, fast-forwarded to `main` (`7a275a1`):
@@ -73,6 +77,8 @@ Last updated: **2026-12-01 (WITA)**. Deadline: **Fri Dec 4, 2026, 2:00 PM PT = S
 | P2 | "Pair a different phone" fails silently when signaling is down. A `RATE_LIMITED` reply to `reopen_pairing` drops the host's signaling. The refusal count is lost on a host reload | `pairing-security` follow-up |
 | P2 | Test gaps found in review: malformed `token`/`resume` over the wire, `reopen_pairing` from a non-host, no TTL step in the model test, the vacuous "never collides" test. Also a wrong comment on `room_created.token` in `signal-types.ts`, and `/healthz` reports no version | `pairing-security` follow-up |
 | P2 | 9 remaining phone design issues (tap targets under 44 px on tether-deck, 8.8 px stat labels, and so on) | `docs/DESIGN_REVIEW.md`, step 8 |
+| P2 | A signaling reconnect while P2P still works ends in `peer_ready` and drops the working P2P link for a relink. A stale `ack` can mark a new link as linked, because `sessionId` is constant per controller (found in the controller-reliability review; both are older) | follow-up |
+| P2 | controller-reliability review, deferred minors: TURN mint failures are not cached; host-resume message order during a mint; HUD TURN counts after the credentials expire; landscape banners without a safe-area side inset; small doc and a11y nits (listed in the ledger) | follow-up |
 
 ## Running locally on this machine
 

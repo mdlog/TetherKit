@@ -86,7 +86,7 @@ export interface HostState {
   latencyMs: number | null;
   /** p50, p95, min and count of the current link's last 60 RTT/2 samples; updated once per second. */
   latencyStats: LatencyStats | null;
-  /** The current phone link's record, and the last 5 for this page session, newest first. */
+  /** The current phone link's record (null when no phone is linked), and the last 5 for this page session, newest first. */
   link: LinkRecord | null;
   linkHistory: LinkRecord[];
   sensorHz: number;
@@ -587,6 +587,8 @@ export class TetherHost {
     this.relay = false;
     this.sources.remote.hello = false;
     if (this.active === 'remote') this.deactivate();
+    // The phone is gone: its record stays in the history, but it is no longer the current link.
+    if (this.store.get().link) this.store.set({ link: null });
   }
 
   // ---- link handling -----------------------------------------------------

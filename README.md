@@ -43,7 +43,7 @@ TetherKit is a lean, MIT-licensed skeleton (`tetherkit-core`) plus two very diff
 - **The desktop explains its link.** **details** in the HUD shows the transport and why it was chosen. For a relay link, that is the fallback reason, who decided it and after how long, the ICE state, the candidate types on each side, ICE errors and a plain-words hint (for example "probably a strict NAT, add TURN"). For a P2P link, it is the selected pair ("direct" or "via TURN"). It also shows the latency p50 and p95 over the last 60 pings. No IP address is shown or stored.
 - **Turn the phone sideways.** Pointing follows the screen's orientation, so a phone held in landscape still moves the cursor the way you turn it. Both controllers have two-column landscape layouts; `RotateHint` is available for apps that need portrait.
 - **Sensor math:** pointing is computed from the device's direction vector, not raw Euler angles, so steep tilts don't flip. Deltas are wrapped to ±180°, then smoothed by an adaptive One Euro filter: steady when your hand is still, nearly lag-free when you turn fast. **Recenter** stores your comfortable pose as zero, and in 3D mode every ORBIT grab re-zeroes automatically.
-- **Measured locally** (Chrome, same machine): one-way latency of about 1–3 ms on P2P and relay, and a forced ICE failure falls back to RELAY in about 4.9 s. Core bundle: **16.2 KB gzip** (budget 25 KB).
+- **Measured locally** (Chrome, same machine): one-way latency of about 1–3 ms on P2P and relay, and a forced ICE failure falls back to RELAY in about 4.9 s. Core bundle: **16.3 KB gzip** (budget 25 KB).
 
 ## Quick start
 

@@ -10,6 +10,7 @@ import {
   useSyncState,
 } from 'tetherkit-core/react';
 import { DeckAction, formatClock, initialDeckSync, type DeckMode } from '../shared/deck-protocol';
+import { createZoomSender } from './queued-zoom';
 
 export interface DeckControllerProps {
   controller: TetherController;
@@ -48,20 +49,14 @@ export function DeckController({ controller, state }: DeckControllerProps) {
   const next = () => controller.sendAction(DeckAction.next);
   const prev = () => controller.sendAction(DeckAction.prev);
 
-  // Zoom factors are relative. While linking, the queued zoom is replaced (D2) by the product
-  // of every zoom made so far, so a pinch during "Linking…" still lands where it ended.
-  const pendingZoom = useRef(1);
+  // Zooms made while linking combine into one queued zoom (see queued-zoom.ts).
+  const zoomer = useRef<ReturnType<typeof createZoomSender> | null>(null);
   useEffect(() => {
-    if (state.linked) pendingZoom.current = 1;
-  }, [state.linked]);
-  const zoom = (factor: number) => {
-    if (controller.getState().linked) {
-      controller.sendAction(DeckAction.zoom, { factor });
-      return;
-    }
-    pendingZoom.current = clamp(pendingZoom.current * factor, 0.6, 1.6);
-    controller.sendAction(DeckAction.zoom, { factor: pendingZoom.current }, { replace: true });
-  };
+    const sender = createZoomSender(controller);
+    zoomer.current = sender;
+    return sender.stop;
+  }, [controller]);
+  const zoom = (factor: number) => zoomer.current?.zoom(factor);
 
   // Coalesce pinch updates to ~20 messages per second.
   const pinch = useRef({ factor: 1, at: 0 });

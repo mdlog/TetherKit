@@ -204,6 +204,17 @@ describe('rate-limited join (pairing-security review follow-up)', () => {
     expect(reconnect).toHaveBeenCalledTimes(1);
   });
 
+  it('a rate-limited rejoin while P2P still works retries quietly: the phone keeps showing the link', () => {
+    const { c, internals, closed, reconnect } = roomSetup();
+    (internals as unknown as { acked: boolean }).acked = true; // the P2P link is still acknowledged
+    internals.store.set({ status: 'connected', linked: true, error: null });
+    internals.handleSignal({ t: 'error', code: 'RATE_LIMITED', message: 'Too many room requests. Wait a minute.' });
+    expect(closed).toHaveBeenCalled();
+    expect(c.getState()).toMatchObject({ status: 'connected', linked: true, error: null });
+    vi.advanceTimersByTime(5100);
+    expect(reconnect).toHaveBeenCalledTimes(1);
+  });
+
   it('a RATE_LIMITED message after joining does not drop the room', () => {
     const { c, internals, closed, reconnect } = roomSetup();
     internals.handleSignal({ t: 'joined', roomId: 'ABC234', app: 'deck' });
