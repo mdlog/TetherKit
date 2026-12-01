@@ -166,6 +166,26 @@ describe('relay over sockets', () => {
     expect((await next.next('joined')).resume).toMatch(/^[\w-]{24}$/);
   });
 
+  it('signaling keepalives keep a paired room alive; without them it expires', async () => {
+    const port = await start({ ROOM_TTL_MIN: '0.005' }); // 300 ms
+    const { host, phone } = await pairedRoom(port);
+    for (let i = 0; i < 6; i++) {
+      await new Promise((r) => setTimeout(r, 100));
+      host.send({ t: 'ping' });
+      phone.send({ t: 'ping' });
+      await host.next('pong');
+      await phone.next('pong');
+    }
+    relay!.rooms.sweep();
+    expect(relay!.rooms.size).toBe(1);
+    expect(phone.inbox.filter((m) => m.t === 'error')).toEqual([]);
+
+    await new Promise((r) => setTimeout(r, 400));
+    relay!.rooms.sweep();
+    expect(relay!.rooms.size).toBe(0);
+    expect(await phone.error()).toBe('ROOM_EXPIRED');
+  });
+
   it('a reloaded host resumes with its host key and keeps the pairing state', async () => {
     const port = await start();
     const { host, created } = await pairedRoom(port);

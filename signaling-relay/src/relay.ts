@@ -138,6 +138,7 @@ export function createRelay(config: RelayConfig): Relay {
 
     switch (msg.t) {
       case 'ping':
+        rooms.keepAlive(peer);
         peer.send({ t: 'pong' });
         return;
 

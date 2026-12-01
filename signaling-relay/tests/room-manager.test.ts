@@ -279,6 +279,26 @@ describe('RoomManager host resume, grace and expiry', () => {
     expect(join(rm, r.roomId).result).toMatchObject({ ok: false, code: 'ROOM_NOT_FOUND' });
   });
 
+  it('keepalive pings keep a paired room alive past the TTL (a P2P talk sends nothing else)', () => {
+    const { rm, c, host, code, token } = setup();
+    const { phone } = join(rm, code, { token });
+    // 20 minutes of a P2P link: only the 20 s signaling keepalives reach the relay.
+    for (let t = 0; t < 20 * 60_000; t += 20_000) {
+      c.advance(20_000);
+      rm.keepAlive(host);
+      rm.keepAlive(phone);
+      rm.sweep();
+    }
+    expect(rm.size).toBe(1);
+    expect(host.errors()).toEqual([]);
+    expect(phone.errors()).toEqual([]);
+  });
+
+  it('a keepalive from a socket in no room does nothing', () => {
+    const { rm } = setup();
+    expect(() => rm.keepAlive(new FakePeer())).not.toThrow();
+  });
+
   it('a new code never collides with a current or retired code', () => {
     const { rm, host } = setup({ maxRooms: 1000 });
     const seen = new Set<string>();

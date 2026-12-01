@@ -65,11 +65,12 @@ Open `https://my-app.example.com` **on the desktop**, so the QR code carries the
 | Command | What it does |
 | --- | --- |
 | `pnpm dev` / `pnpm dev:deck` / `pnpm dev:phantom` | Run the relay plus both apps, or one of them |
-| `pnpm test` | All property-based tests (core + game rules) |
+| `pnpm test` | All unit and property tests: core, relay (P12–P15, real sockets) and game rules |
 | `pnpm test:pbt` | Core properties only |
 | `pnpm typecheck` | TypeScript across the workspace |
 | `pnpm build` | Production builds + core size check |
 | `pnpm size` | Core bundle size report |
+| `pnpm test:layout` / `pnpm test:pairing` | Playwright: phone layout at six sizes / single-use pairing end to end |
 
 If port 5173 or 5174 is taken, run an app on another port with `pnpm --filter tether-deck exec vite --port 5183`.
 

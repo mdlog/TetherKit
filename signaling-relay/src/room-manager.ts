@@ -36,7 +36,7 @@ interface Room {
   pairing: { state: 'open'; tokenHash: Buffer } | { state: 'claimed'; resumeHash: Buffer };
   host: Peer | null;
   controller: Peer | null;
-  /** Inactivity deadline (refreshed by any message in the room). */
+  /** Inactivity deadline (refreshed by room operations, forwarded messages and keepalives). */
   expiresAt: number;
   /** When the host socket dropped; the room is kept for `hostGraceMs` so a reload can resume it. */
   hostGoneAt: number | null;
@@ -286,6 +286,16 @@ export class RoomManager {
     if (!other) return false;
     other.send(message);
     return true;
+  }
+
+  /**
+   * A signaling keepalive from a connected client counts as room activity: on a P2P link the
+   * keepalives are the only traffic the relay sees, and a paired room must not expire mid-talk.
+   * Abandoned rooms still go through the host grace period.
+   */
+  keepAlive(peer: Peer): void {
+    const room = peer.roomId ? this.rooms.get(peer.roomId) : undefined;
+    if (room) this.touch(room);
   }
 
   leave(peer: Peer): void {

@@ -287,6 +287,16 @@ export class TetherHost {
     }
   }
 
+  private forgetRoom(): void {
+    this.room = null;
+    if (!this.options.persistRoom || typeof sessionStorage === 'undefined') return;
+    try {
+      sessionStorage.removeItem(this.storageKey());
+    } catch {
+      /* storage blocked */
+    }
+  }
+
   private joinUrlFor(roomId: string, token: string | undefined): string | null {
     return token ? buildJoinUrl(this.options.controllerUrl, roomId, token) : null;
   }
@@ -331,22 +341,32 @@ export class TetherHost {
     switch (message.t) {
       case 'room_created': {
         const previous = this.loadRoom();
-        const open = message.pairing === 'open';
+        const sentToken = typeof message.token === 'string' && message.token ? message.token : undefined;
+        // A relay from before single-use pairing sends no `pairing` and no host key; its rooms
+        // are open whenever it sends a token (Req 9.4: the QR keeps working during a rollout).
+        const legacy = message.pairing !== 'open' && message.pairing !== 'claimed';
+        const pairing: PairingState | null = legacy ? (sentToken ? 'open' : null) : message.pairing;
+        const open = pairing === 'open';
         // A resumed host reuses the QR token it saved; a new room comes with a fresh one.
         const token = !open
           ? undefined
-          : (message.token ?? (message.resumed && previous?.roomId === message.roomId ? previous.token : undefined));
-        this.saveRoom({ roomId: message.roomId, hostKey: message.hostKey, ...(token ? { token } : {}) });
+          : (sentToken ?? (message.resumed && previous?.roomId === message.roomId ? previous.token : undefined));
+        if (typeof message.hostKey === 'string' && message.hostKey) {
+          this.saveRoom({ roomId: message.roomId, hostKey: message.hostKey, ...(token ? { token } : {}) });
+        } else {
+          this.forgetRoom(); // nothing to resume with
+        }
         this.store.set({
           roomId: message.roomId,
           joinUrl: open ? this.joinUrlFor(message.roomId, token) : null,
-          pairing: message.pairing,
+          pairing,
           ...(message.resumed ? {} : { refusals: NO_REFUSALS }),
           error: null,
           status: this.active ? 'connected' : 'waiting',
         });
         // Open, but the token was lost (storage cleared mid-session): ask for a new code and QR.
-        if (open && !token) this.reopenPairing();
+        // Only a relay that announced single-use pairing knows `reopen_pairing`.
+        if (open && !token && !legacy) this.reopenPairing();
         break;
       }
       case 'pairing_claimed': {

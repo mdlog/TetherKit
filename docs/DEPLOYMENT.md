@@ -77,6 +77,10 @@ Railway's `railway.json` config as code is deprecated, so these settings live on
      3. Run the probe above.
      4. Remove `TRUST_PROXY`.
    - If step 1 is skipped, the new relay refuses to start. The `/healthz` healthcheck fails and Railway keeps serving the previous deployment.
+   - The apps and the relay deploy from the same push, so either can go live first:
+     - A new app page against the old relay still shows its QR, though it can't resume its room after a reload. This is tested in `tetherkit-core/tests/host.test.ts`.
+     - An old app page against the new relay still pairs, though an old desktop page gets a new room after a reload. A phone still on the old page that reconnects is refused with `ROOM_CLAIMED`, because the old page has no resume secret. To pair it again, choose "Pair a different phone" and scan the new code.
+   - Changing a variable redeploys the relay, and that wipes its in-memory rooms. Do it between talks.
 4. Connect the GitHub repo (branch `main`). Every push to `main` that touches a watched path redeploys the relay.
 5. Generate a Railway domain, then check `curl https://<relay>.up.railway.app/healthz`.
 

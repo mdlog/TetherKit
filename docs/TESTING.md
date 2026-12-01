@@ -7,7 +7,7 @@ CI (`.github/workflows/ci.yml`) runs `pnpm install --frozen-lockfile`, `typechec
 ## Automated
 
 ```bash
-pnpm test           # 27 core property tests (P1–P11) + 81 relay tests (P12–P15 and examples) + 6 game-rule tests
+pnpm test           # 32 core tests (P1–P11 + host pairing states) + 84 relay tests (P12–P15 and examples) + 6 game-rule tests
 pnpm typecheck      # all 5 packages (core, relay, both apps, e2e)
 pnpm build          # production builds + core bundle budget (fails above 25 KB gzip)
 pnpm size           # core 13.2 KB gzip against the 25 KB budget
@@ -20,10 +20,11 @@ pnpm test:pairing   # Playwright: single-use pairing end to end (below)
 | `tetherkit-core/tests/sensor-math.pbt.test.ts` | P1 angle wrapping, P2 calibration identity, P3 output clamp (NaN/∞ inputs), P4 no jump across 0/360, P11 One Euro filter (bounded, settles, less lag than the old EMA) |
 | `tetherkit-core/tests/protocol.pbt.test.ts` | P5 sensor round-trip, P6 decoder robustness (2000 runs), P7 normalization stability, P8 monotonic seq guard |
 | `tetherkit-core/tests/feedback.pbt.test.ts` | P9 vibration sanitizer, P10 throttle interval + heartbeat |
+| `tetherkit-core/tests/host.test.ts` | The host's pairing states driven with a fake signaling socket: open, claimed, reopened, resumed with and without a saved token, and a relay from before single-use pairing (the QR still shows) |
 | `phantom-beam/tests/game.pbt.test.ts` | G1 EMF bounds + monotonicity, G3/G4 banish invariants and single ending under random play, G6 auto-walk, G7 precise 10° acquire / 14° hold lock cone |
 | `signaling-relay/tests/pairing.pbt.test.ts` | P12 single-use pairing, P13 a resume secret admits only its phone, P14 reopening invalidates the old code, token and secret. One model-based `fc.commands` test (300 runs of up to 40 joins, disconnects, host reloads and reopens) against the real `RoomManager` |
 | `signaling-relay/tests/client-ip.pbt.test.ts` | P15 the rate-limit address can't be forged: any header prefix, every client IP mode (1000 runs each) |
-| `signaling-relay/tests/room-manager.test.ts` | One example per row of the join decision table, host resume, the 30 s host grace, the 15 min expiry, the retired-code cap, hashed secrets |
+| `signaling-relay/tests/room-manager.test.ts` | One example per row of the join decision table, host resume, the 30 s host grace, the 15 min expiry, signaling keepalives keeping a paired room alive through a 20-minute P2P talk, the retired-code cap, hashed secrets |
 | `signaling-relay/tests/relay.test.ts` | Real sockets on a random port: `/healthz`, the origin check, the 4096-character frame cap, the 12 KB signal cap, claim → refuse → reopen over the wire, and **40 connections with forged `X-Forwarded-For` / `X-Real-IP` / `Fly-Client-IP` headers in each client IP mode: connections 31–40 get HTTP 429** |
 | `signaling-relay/tests/{client-ip,config,rate-limiter}.test.ts` | Client IP examples and the IPv6 /64 key, config validation (`TRUST_PROXY` alone refuses to start), sliding window and token bucket with a fake clock |
 
