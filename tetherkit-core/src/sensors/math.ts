@@ -56,14 +56,17 @@ export interface Pose {
 
 /**
  * Converts W3C DeviceOrientation Euler angles (Z-X'-Y'' intrinsic: alpha, beta,
- * gamma) into a pointing pose for the device's +Y axis (its top edge).
+ * gamma) into a pointing pose for the screen's top edge, with roll measured against the
+ * screen's right edge. `screenAngle` (0, 90, 180, 270; counter-clockwise) says which device
+ * axis that is: screen up = (sin θ, cos θ, 0) and screen right = (cos θ, −sin θ, 0) in device
+ * coordinates, so θ = 0 is the device's +Y and +X, exactly as in portrait.
  *
  * Working with direction vectors instead of raw Euler angles avoids the
  * alpha/gamma flips that happen when the phone is tilted steeply (beta ~ 90).
  * Returns null for non-finite input or when the pose is degenerate
  * (pointing straight up/down, where heading is undefined).
  */
-export function orientationToPose(alpha: number, beta: number, gamma: number): Pose | null {
+export function orientationToPose(alpha: number, beta: number, gamma: number, screenAngle = 0): Pose | null {
   if (!Number.isFinite(alpha) || !Number.isFinite(beta) || !Number.isFinite(gamma)) return null;
   const a = alpha * DEG;
   const b = beta * DEG;
@@ -75,14 +78,23 @@ export function orientationToPose(alpha: number, beta: number, gamma: number): P
   const cg = Math.cos(g);
   const sg = Math.sin(g);
 
-  // Device +Y (top edge) in world coordinates (x = east, y = north, z = up).
-  const fx = -sa * cb;
-  const fy = ca * cb;
-  const fz = sb;
-  // Device +X (right edge) in world coordinates.
-  const rx = ca * cg - sa * sb * sg;
-  const ry = sa * cg + ca * sb * sg;
-  const rz = -cb * sg;
+  // Device +Y (top edge) and +X (right edge) in world coordinates (x = east, y = north, z = up).
+  const yx = -sa * cb;
+  const yy = ca * cb;
+  const yz = sb;
+  const xx = ca * cg - sa * sb * sg;
+  const xy = sa * cg + ca * sb * sg;
+  const xz = -cb * sg;
+  // Screen up (the aim axis) and screen right (the roll reference) for this screen angle.
+  const t = (screenAngle === 90 || screenAngle === 180 || screenAngle === 270 ? screenAngle : 0) * DEG;
+  const st = Math.round(Math.sin(t));
+  const ct = Math.round(Math.cos(t));
+  const fx = st * xx + ct * yx;
+  const fy = st * xy + ct * yy;
+  const fz = st * xz + ct * yz;
+  const rx = ct * xx - st * yx;
+  const ry = ct * xy - st * yy;
+  const rz = ct * xz - st * yz;
 
   // Horizontal "right" reference perpendicular to the pointing direction.
   const hLen = Math.hypot(fy, fx);

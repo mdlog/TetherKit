@@ -7,6 +7,7 @@ import {
   type OneEuroOptions,
   type Pose,
 } from './math';
+import type { ScreenAngle } from './screen-angle';
 
 export interface OrientationSample {
   alpha: number;
@@ -42,6 +43,7 @@ export class SensorPipeline {
   private origin: Pose | null = null;
   private lastPose: Pose | null = null;
   private pendingCalibration = false;
+  private screenAngle: ScreenAngle = 0;
   private readonly yawRange: number;
   private readonly pitchRange: number;
   private readonly rollRange: number;
@@ -70,12 +72,31 @@ export class SensorPipeline {
     return { nx: this.sx.value, ny: this.sy.value, roll: this.sr.value };
   }
 
+  get angle(): ScreenAngle {
+    return this.screenAngle;
+  }
+
+  /**
+   * The screen rotated. Aiming follows the screen's top edge from now on; the next sample
+   * becomes the zero reference and the filters restart, so the aim never jumps (a quiet
+   * recenter: no haptic, no action).
+   */
+  setScreenAngle(angle: ScreenAngle): void {
+    if (angle === this.screenAngle) return;
+    this.screenAngle = angle;
+    this.lastPose = null;
+    this.pendingCalibration = true;
+    this.sx.reset();
+    this.sy.reset();
+    this.sr.reset();
+  }
+
   /**
    * Stores the given sample (or the last seen one) as the zero reference.
    * If no sample has been seen yet, the next valid sample becomes the origin.
    */
   calibrate(sample?: OrientationSample): boolean {
-    const pose = sample ? orientationToPose(sample.alpha, sample.beta, sample.gamma) : this.lastPose;
+    const pose = sample ? orientationToPose(sample.alpha, sample.beta, sample.gamma, this.screenAngle) : this.lastPose;
     if (!pose) {
       this.pendingCalibration = true;
       return false;
@@ -94,7 +115,7 @@ export class SensorPipeline {
    * @param timeMs sample time in ms (use `event.timeStamp`); drives the adaptive filter
    */
   process(sample: OrientationSample, timeMs: number = performance.now()): NormalizedPose {
-    const pose = orientationToPose(sample.alpha, sample.beta, sample.gamma);
+    const pose = orientationToPose(sample.alpha, sample.beta, sample.gamma, this.screenAngle);
     if (!pose) return this.output;
     this.lastPose = pose;
     if (!this.origin || this.pendingCalibration) {

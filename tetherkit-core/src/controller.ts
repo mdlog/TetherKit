@@ -18,6 +18,7 @@ import {
 } from './sensors/environment';
 import { OrientationSource } from './sensors/orientation-source';
 import { SensorPipeline, type NormalizedPose, type PipelineOptions } from './sensors/pipeline';
+import { readScreenAngle, watchScreenAngle } from './sensors/screen-angle';
 import { TouchTrackpad, type TrackpadOptions } from './sensors/touch';
 import { BroadcastLink } from './transport/broadcast-link';
 import { RtcSession, isWebRtcSupported } from './transport/rtc-session';
@@ -147,6 +148,8 @@ export class TetherController {
   private readonly store: Store<ControllerState>;
   private readonly events = new Emitter<ControllerEvents>();
   private readonly orientation = new OrientationSource();
+  /** Stops following screen rotations; set while the gyro is on. */
+  private stopScreenWatch: (() => void) | null = null;
   private readonly sessionId = randomId(12);
   private seq = 0;
 
@@ -282,6 +285,10 @@ export class TetherController {
     return permission.then(async (result): Promise<InputSource> => {
       this.store.set({ sensorPermission: result });
       if (result !== 'granted') return this.useTouch();
+      // Aim with the screen's top edge in any orientation; a rotation recenters quietly.
+      this.pipeline.setScreenAngle(readScreenAngle());
+      this.stopScreenWatch?.();
+      this.stopScreenWatch = watchScreenAngle((angle) => this.pipeline.setScreenAngle(angle));
       this.orientation.start((sample, timeMs) => {
         this.gyroPose = this.pipeline.process(sample, timeMs);
         // Send right away instead of waiting for the next 60 Hz tick (saves up to one frame).
@@ -289,7 +296,7 @@ export class TetherController {
       });
       const gotData = await this.orientation.waitForData(1500);
       if (!gotData) {
-        this.orientation.stop();
+        this.stopGyro();
         this.store.set({ sensorPermission: 'unavailable' });
         return this.useTouch();
       }
@@ -301,7 +308,7 @@ export class TetherController {
 
   /** Switch to the Touch Trackpad fallback. */
   useTouch(): InputSource {
-    this.orientation.stop();
+    this.stopGyro();
     this.store.set({ inputSource: 'touch', calibrated: true });
     this.sendStatus();
     return 'touch';
@@ -404,9 +411,15 @@ export class TetherController {
     for (const timer of [this.pumpTimer, this.statusTimer]) if (timer) clearInterval(timer);
     this.pumpTimer = this.statusTimer = null;
     if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', this.handleVisibility);
-    this.orientation.stop();
+    this.stopGyro();
     void this.wakeLock.disable();
     this.store.set({ status: 'idle', transport: null });
+  }
+
+  private stopGyro(): void {
+    this.orientation.stop();
+    this.stopScreenWatch?.();
+    this.stopScreenWatch = null;
   }
 
   // ---- signaling ---------------------------------------------------------

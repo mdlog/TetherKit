@@ -26,6 +26,7 @@ export {
   type OrientationPermission,
 } from './sensors/environment';
 export { OrientationSource } from './sensors/orientation-source';
+export { normalizeScreenAngle, readScreenAngle, watchScreenAngle, type ScreenAngle } from './sensors/screen-angle';
 
 // Feedback
 export { FeedbackDispatcher, type PulseEvent } from './feedback/dispatcher';
