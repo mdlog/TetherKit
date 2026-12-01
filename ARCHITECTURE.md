@@ -289,14 +289,17 @@ Runs on a `requestAnimationFrame` loop separate from the React re-render cycle t
 
 The server is designed to be as minimal as possible so that the operating cost is zero and no database is needed:
 
-* **Technology:** Node.js 22 + `ws` (WebSocket) + `nanoid`.
-* **State Storage:** `Map<roomId, RoomState>` in RAM. Each `RoomState` holds at most 2 clients (`host` and `controller`), the `sessionTokenHash`, and `expiresAt` (a 15-minute TTL that is renewed on activity).
+* **Technology:** Node.js 22 + `ws` (WebSocket). Codes and secrets come from `node:crypto`.
+* **State Storage:** rooms in RAM, found by their current pairing code (and up to 8 retired codes). Each room holds at most 2 clients (`host` and `controller`), the SHA-256 hashes of the host key and of either the open pairing token or the paired phone's resume secret, and `expiresAt` (a 15-minute TTL that is renewed on activity).
 * **Signaling Message Flow:**
-  1. `register_host` -> the server returns a `roomId`.
-  2. `join_room` (validates `roomId` & `sessionToken`) -> the server notifies both sides with `peer_ready`.
+  1. `register_host` -> the server returns a `roomId` (the pairing code), a pairing token for the QR and a separate host key. A reloaded host resumes with `{roomId, hostKey}`.
+  2. `join_room` (`roomId`, plus the QR `token` or the phone's `resume` secret) -> single-use pairing: the first join claims the room and gets a resume secret, the host gets `pairing_claimed`, and both sides get `peer_ready`. After that, only the resume secret admits anyone. Every other join gets `ROOM_CLAIMED` (or `BAD_TOKEN` or `ROOM_NOT_FOUND`), and the host gets `pairing_refused`. `reopen_pairing` from the host unpairs the phone (`UNPAIRED`) and issues a new code and token. The full decision table is in `.kiro/specs/pairing-security/design.md`.
   3. `signal_offer` / `signal_answer` / `signal_ice` -> forwarded directly to the counterpart in the same room.
   4. `relay_frame` (only active when `WS_RELAY` mode is used) -> forwards lightweight JSON/binary between the two peers in the same room, with a maximum payload size limit of `4 KB` per message.
-* **Security:** A limit of at most 200 concurrently active rooms on the free instance and a per-IP rate limiter (at most 30 connections/minute) to prevent abuse of the public URL during judging.
+* **Security:**
+  * At most 200 concurrently active rooms on the free instance.
+  * A per-client rate limiter: at most 30 connections and 30 room operations per minute. The client address comes from the one source in `CLIENT_IP_SOURCE`: the socket, `X-Real-IP`, `X-Forwarded-For` read from the right, or `Fly-Client-IP`. IPv6 clients are limited per /64.
+  * Both limits prevent abuse of the public URL during judging.
 
 ---
 

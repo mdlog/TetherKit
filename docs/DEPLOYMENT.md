@@ -25,11 +25,37 @@ Environment variables (all optional):
 | `PORT` | 8787 (8080 in Docker) | Listen port |
 | `SIGNAL_PATH` | `/tether-signal` | WebSocket path (`/` also works) |
 | `ALLOWED_ORIGINS` | *(any)* | Comma-separated app origins. **Set this in production.** |
-| `TRUST_PROXY` | off (`1` in fly.toml) | Use `Fly-Client-IP` / `X-Forwarded-For` for rate limits |
+| `CLIENT_IP_SOURCE` | `socket` | Where the rate-limit address comes from: `socket`, `x-real-ip`, `x-forwarded-for` or `fly-client-ip` (see below) |
+| `TRUSTED_PROXY_HOPS` | 1 | Only for `x-forwarded-for`: proxies in front of the relay that append to the header (1–10) |
 | `MAX_ROOMS` | 200 | Active room cap |
 | `ROOM_TTL_MIN` | 15 | Inactivity TTL |
-| `RATE_CONNECTIONS_PER_MIN` | 30 | New sockets per IP per minute |
-| `RATE_ROOM_OPS_PER_MIN` | 30 | `register_host` / `join_room` per IP per minute |
+| `RATE_CONNECTIONS_PER_MIN` | 30 | New sockets per client per minute |
+| `RATE_ROOM_OPS_PER_MIN` | 30 | `register_host` / `join_room` / `reopen_pairing` per client per minute |
+
+`TRUST_PROXY` was removed, because it trusted `Fly-Client-IP` and the leftmost `X-Forwarded-For` entry, which any client can forge. A relay started with `TRUST_PROXY` but without `CLIENT_IP_SOURCE` refuses to start and says what to set. With both set, `TRUST_PROXY` is ignored and a warning is logged.
+
+### Client IP source (rate limits)
+
+The relay reads the client address from exactly one place and ignores every other forwarding header. If that header is missing, malformed or has too few entries, the relay uses the socket address.
+
+| Platform | Header its proxy sets | Variables |
+| --- | --- | --- |
+| Railway | `X-Real-IP` (documented in [Railway: Specs & Limits](https://docs.railway.com/networking/public-networking/specs-and-limits)) | `CLIENT_IP_SOURCE=x-real-ip` |
+| Fly.io | `Fly-Client-IP` ([Fly: Request headers](https://docs.fly.io/networking/request-headers)) | `CLIENT_IP_SOURCE=fly-client-ip` (set in `fly.toml`) |
+| nginx or another proxy that appends to `X-Forwarded-For` (n hops) | `X-Forwarded-For` | `CLIENT_IP_SOURCE=x-forwarded-for`, `TRUSTED_PROXY_HOPS=n` |
+| Local, or reached directly | none | nothing (`socket`) |
+
+- In `x-forwarded-for` mode the relay takes the entry `TRUSTED_PROXY_HOPS` from the **right**. That is the address your outermost trusted proxy appended. Anything a client writes into the header ends up further left and is never read.
+- Railway staff answers disagree on whether its edge overwrites or appends to `X-Forwarded-For`. Read from the right with one hop, it gives the client address either way. So if the production probe below shows that `X-Real-IP` can be forged, switch the relay to `CLIENT_IP_SOURCE=x-forwarded-for`.
+- When the relay detects Railway or Fly with the `socket` source, it logs a warning, because every client would then share the proxy's address.
+
+Check a deployment from your own machine. It opens about 45 connections, and this machine is rate-limited for a minute afterwards:
+
+```bash
+pnpm --filter signaling-relay probe --url wss://<relay>/tether-signal --origin https://<one of ALLOWED_ORIGINS>
+```
+
+It expects a reused QR token to be refused with `ROOM_CLAIMED` and the host to be told. It also expects 40 connections with random forged `X-Forwarded-For`, `X-Real-IP` and `Fly-Client-IP` headers to be limited after 30, counting the 3 connections the pairing check used.
 
 Generic Docker: `docker build -f signaling-relay/Dockerfile -t tetherkit-relay . && docker run -p 8080:8080 tetherkit-relay`.
 
@@ -44,7 +70,13 @@ Railway's `railway.json` config as code is deprecated, so these settings live on
    - **Replicas:** 1
    - **Serverless / app sleeping:** off
    - **Watch paths:** `/signaling-relay/**`, `/tetherkit-core/src/transport/signal-types.ts`, `/package.json`, `/pnpm-lock.yaml`, `/pnpm-workspace.yaml`. With these, pushing app-only changes does not redeploy the relay and reset its in-memory rooms.
-3. Variables: `PORT=8080`, `TRUST_PROXY=1` and `RAILWAY_DOCKERFILE_PATH=signaling-relay/Dockerfile`. After the apps are deployed, add `ALLOWED_ORIGINS`.
+3. Variables: `PORT=8080`, `CLIENT_IP_SOURCE=x-real-ip` and `RAILWAY_DOCKERFILE_PATH=signaling-relay/Dockerfile`. After the apps are deployed, add `ALLOWED_ORIGINS`.
+   - **Upgrading a relay that still has `TRUST_PROXY=1`:**
+     1. Add `CLIENT_IP_SOURCE=x-real-ip` first. The old code ignores it.
+     2. Deploy the new code. It ignores `TRUST_PROXY` when `CLIENT_IP_SOURCE` is set.
+     3. Run the probe above.
+     4. Remove `TRUST_PROXY`.
+   - If step 1 is skipped, the new relay refuses to start. The `/healthz` healthcheck fails and Railway keeps serving the previous deployment.
 4. Connect the GitHub repo (branch `main`). Every push to `main` that touches a watched path redeploys the relay.
 5. Generate a Railway domain, then check `curl https://<relay>.up.railway.app/healthz`.
 

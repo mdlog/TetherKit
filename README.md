@@ -32,14 +32,14 @@ TetherKit is a lean, MIT-licensed skeleton (`tetherkit-core`) plus two very diff
               └──────────────►  signaling-relay  ◄────────────────────┘
 ```
 
-- **Pairing:** the QR code carries a 6-character room code and a one-time token. You can also type the code by hand.
+- **Pairing is single-use:** the QR code carries a 6-character room code and a random token, and you can also type the code by hand. The first phone to join claims the room. It gets a private resume secret, so a reload, a locked screen or a dropped network brings it back without rescanning. Every other device is refused, and the host shows "1 device was refused", until the presenter chooses **Pair a different phone**, which unpairs the phone and shows a new code. Once a phone is paired, the QR and the code leave the screen, so a photo of the projector is useless. (Properties P12–P14, `pnpm test:pairing`.)
 - **Two DataChannels:** `tether-sensor` is unordered with no retransmits, so a lost frame never delays newer ones. `tether-control` is reliable and carries actions, haptics and state sync.
 - **Fallbacks at every layer:**
   - If WebRTC doesn't connect within 4 s, traffic goes through the WebSocket relay.
   - If the gyro permission is denied, or the page runs in an in-app browser, the touch trackpad takes over.
   - If the phone has no vibration API (iOS), a Web Audio click and an edge glow stand in for it.
 - **Sensor math:** pointing is computed from the device's direction vector, not raw Euler angles, so steep tilts don't flip. Deltas are wrapped to ±180°, then smoothed by an adaptive One Euro filter: steady when your hand is still, nearly lag-free when you turn fast. **Recenter** stores your comfortable pose as zero, and in 3D mode every ORBIT grab re-zeroes automatically.
-- **Measured locally** (Chrome, same machine): one-way latency of about 1–3 ms on P2P and relay, and a forced ICE failure falls back to RELAY in about 4.9 s. Core bundle: **12.6 KB gzip** (budget 25 KB).
+- **Measured locally** (Chrome, same machine): one-way latency of about 1–3 ms on P2P and relay, and a forced ICE failure falls back to RELAY in about 4.9 s. Core bundle: **13.2 KB gzip** (budget 25 KB).
 
 ## Quick start
 
@@ -132,8 +132,10 @@ Copy `tether-deck/` or `phantom-beam/` for a working starting point. Each one is
 ## Privacy & security
 
 - Only orientation, touch deltas and button states leave the phone. The camera is never used.
-- Rooms live in memory and expire after 15 minutes of inactivity. Tokens are stored as SHA-256 hashes and compared in constant time.
-- The relay enforces per-IP rate limits for connections and room operations, a per-connection message budget, a 4 KB frame cap, a cap on active rooms, and an optional origin allow-list.
+- Rooms live in memory and expire after 15 minutes of inactivity.
+- Pairing is single-use (see *How it works*). The QR token, the phone's resume secret and the desktop's host key are three separate random secrets (144 bits each). The relay stores only their SHA-256 hashes and compares them in constant time. Tests: P12–P14 in `signaling-relay/tests/pairing.pbt.test.ts`, and `pnpm test:pairing`.
+- The relay enforces per-client rate limits for connections and room operations. The client address comes from one configured source (`CLIENT_IP_SOURCE`), so forged `X-Forwarded-For` or `Fly-Client-IP` headers don't get around them, and IPv6 clients are limited per /64. Tests: P15 and the 40-connection test in `signaling-relay/tests/relay.test.ts`.
+- The relay also has a per-connection message budget, a 4 KB frame cap, a cap on active rooms, and an optional origin allow-list.
 - Local `.glb` and Markdown files are parsed in the browser and never uploaded.
 - Every inbound message is validated and clamped (`decodeMessage`, property-tested against arbitrary input).
 
@@ -150,6 +152,10 @@ The `/.kiro` folder holds the full trail:
   - A guard fails if `/.kiro` ever becomes git-ignored.
 
 Details are in [docs/KIRO_WRITEUP.md](docs/KIRO_WRITEUP.md).
+
+**Work done outside Kiro.** The Kiroween Kiro credits ran out on 2026-12-01. The rest of the work was done in Claude Code, and the git history shows each commit:
+- the deployment (Railway relay, Cloudflare Pages);
+- the `pairing-security` spec. Kiro wrote its requirements, design and task list; Claude Code then implemented the tasks and kept the protocol spec in sync.
 
 ## License
 

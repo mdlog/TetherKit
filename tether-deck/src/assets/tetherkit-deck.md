@@ -10,7 +10,7 @@ Note: Welcome! Hold the big button on your phone to show the laser. Swipe or tap
 
 ### Connectivity
 # How the link works
-- The QR code carries a 6-character room code and a one-time token
+- The QR code carries a 6-character room code and a **single-use** token: the first phone claims the room, everyone else is refused
 - Signaling over WSS, then a **peer-to-peer WebRTC** link
 - Two DataChannels: `sensor` is unordered, `control` is reliable
 - No P2P after 4 seconds? Automatic **WebSocket relay** fallback

@@ -10,7 +10,8 @@ primary_region = "sin"
 
 [env]
   PORT = "8080"
-  TRUST_PROXY = "1"
+  # Fly Proxy sets Fly-Client-IP; every other forwarding header is ignored (docs/DEPLOYMENT.md).
+  CLIENT_IP_SOURCE = "fly-client-ip"
   # Comma-separated list of the deployed app origins, e.g.
   # ALLOWED_ORIGINS = "https://tether-deck.vercel.app,https://phantom-beam.vercel.app"
 
