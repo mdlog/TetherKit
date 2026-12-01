@@ -715,3 +715,58 @@
     transition: none;
   }
 }
+
+/* ---------- host: paired room (single-use QR) ---------- */
+.tk-card--paired {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.35rem;
+  white-space: normal;
+}
+.tk-card__row {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+.tk-card--paired .tk-card__slim-text {
+  white-space: nowrap;
+}
+.tk-reopen {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.tk-reopen__question {
+  font-size: 0.8rem;
+  color: var(--tk-fg);
+}
+.tk-btn--danger {
+  color: var(--tk-error);
+  border-color: color-mix(in srgb, var(--tk-error) 55%, transparent);
+}
+.tk-refusals {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0;
+  font: 0.8rem/1.3 var(--tk-font);
+  color: var(--tk-warn);
+}
+.tk-refusals:empty {
+  display: none;
+}
+.tk-refusals svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+.tk-card:not(.tk-card--slim) .tk-refusals {
+  justify-content: center;
+  margin: -0.4rem 0 0.75rem;
+}

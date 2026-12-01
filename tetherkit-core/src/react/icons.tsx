@@ -51,3 +51,11 @@ export const SpeakerIcon = ({ muted }: { muted: boolean }) => (
     {muted ? <path d="M15.5 9.5l5 5M20.5 9.5l-5 5" /> : <path d="M15 9.5a3.6 3.6 0 0 1 0 5M18 7a7.2 7.2 0 0 1 0 10" />}
   </Icon>
 );
+
+/** Circle with a bar: a device was refused. */
+export const RefusedIcon = () => (
+  <Icon>
+    <circle cx="12" cy="12" r="8.5" />
+    <path d="M6 18L18 6" />
+  </Icon>
+);

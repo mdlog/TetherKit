@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { isLoopbackHost } from '../config';
-import type { HostState } from '../host';
+import type { HostState, PairingRefusals } from '../host';
+import type { DeviceInfo } from '../protocol/types';
+import { RefusedIcon } from './icons';
 import { QrCode } from './QrCode';
 import { TransportBadge } from './TransportBadge';
 
@@ -8,8 +10,90 @@ export interface PairingCardProps {
   state: HostState;
   emulatorOpen: boolean;
   onToggleEmulator: () => void;
+  /** "Pair a different phone" (after a confirmation). Pass `() => host.reopenPairing()`. */
+  onReopenPairing: () => void;
   title?: string;
   className?: string;
+}
+
+const PLATFORM_LABEL: Record<DeviceInfo['platform'], string> = {
+  ios: 'iOS',
+  android: 'Android',
+  desktop: 'desktop browser',
+  other: 'phone',
+};
+
+/** Status line once a phone has paired (the room is claimed). */
+function claimedText(state: HostState): string {
+  if (state.status === 'connected') {
+    if (state.transport === 'local-emulator') return 'Virtual Phone linked';
+    return state.device ? `Phone paired · ${PLATFORM_LABEL[state.device.platform]}` : 'Phone paired';
+  }
+  if (!state.signalingOnline) return 'Signaling offline — retrying.';
+  if (state.status === 'negotiating') return 'Phone back — opening the link…';
+  return 'Phone disconnected, waiting for it to reconnect';
+}
+
+function ago(ms: number): string {
+  if (ms < 60_000) return 'just now';
+  if (ms < 3_600_000) return `${Math.floor(ms / 60_000)} min ago`;
+  return `${Math.floor(ms / 3_600_000)} h ago`;
+}
+
+/** "1 device was refused · just now": someone used a stale QR or tried to join the paired room. */
+function RefusalNotice({ refusals }: { refusals: PairingRefusals }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (refusals.count === 0) return;
+    setNow(Date.now());
+    const timer = setInterval(() => setNow(Date.now()), 15_000);
+    return () => clearInterval(timer);
+  }, [refusals.count, refusals.lastAt]);
+  // The live region is always present, so screen readers announce the first refusal too.
+  return (
+    <p className="tk-refusals" role="status">
+      {refusals.count > 0 && (
+        <>
+          <RefusedIcon />
+          <span>
+            {refusals.count === 1 ? '1 device was refused' : `${refusals.count} devices were refused`} ·{' '}
+            {ago(Math.max(0, now - (refusals.lastAt ?? now)))}
+          </span>
+        </>
+      )}
+    </p>
+  );
+}
+
+/** "Pair a different phone", with an inline confirmation because it disconnects the phone. */
+function ReopenControl({ onReopen, disabled }: { onReopen: () => void; disabled: boolean }) {
+  const [confirming, setConfirming] = useState(false);
+  if (!confirming) {
+    return (
+      <button type="button" className="tk-btn tk-btn--ghost" onClick={() => setConfirming(true)} disabled={disabled}>
+        Pair a different phone
+      </button>
+    );
+  }
+  return (
+    <div className="tk-reopen" role="group" aria-label="Pair a different phone">
+      <span className="tk-reopen__question">Disconnect this phone and show a new code?</span>
+      <button
+        type="button"
+        className="tk-btn tk-btn--small tk-btn--danger"
+        disabled={disabled}
+        onClick={() => {
+          setConfirming(false);
+          onReopen();
+        }}
+      >
+        Disconnect and show new code
+      </button>
+      <button type="button" className="tk-btn tk-btn--ghost tk-btn--small" onClick={() => setConfirming(false)}>
+        Cancel
+      </button>
+    </div>
+  );
 }
 
 function statusText(state: HostState): string {
@@ -21,7 +105,7 @@ function statusText(state: HostState): string {
     case 'negotiating':
       return 'Phone found — opening WebRTC link…';
     case 'connected':
-      return 'Controller connected';
+      return state.transport === 'local-emulator' ? 'Virtual Phone linked' : 'Controller connected';
     case 'offline':
       return 'Signaling offline — retrying. The emulator still works.';
     case 'error':
@@ -33,9 +117,18 @@ function statusText(state: HostState): string {
 
 /**
  * QR + 6-character room code + copy link + "Try Virtual Phone" button.
- * Collapses to a slim bar once a controller is connected.
+ * The QR is single-use: once a phone pairs, the card becomes a compact bar with no QR, no
+ * code and no "Show QR", only the link state and "Pair a different phone", and it stays
+ * compact while the phone is away. While pairing is open it collapses when a link is up.
  */
-export function PairingCard({ state, emulatorOpen, onToggleEmulator, title = 'Pair a phone', className }: PairingCardProps) {
+export function PairingCard({
+  state,
+  emulatorOpen,
+  onToggleEmulator,
+  onReopenPairing,
+  title = 'Pair a phone',
+  className,
+}: PairingCardProps) {
   const connected = state.status === 'connected';
   const [expanded, setExpanded] = useState(!connected);
   const [copied, setCopied] = useState(false);
@@ -63,6 +156,21 @@ export function PairingCard({ state, emulatorOpen, onToggleEmulator, title = 'Pa
       {emulatorOpen ? 'Close Virtual Phone' : 'Try Virtual Phone (Split-View)'}
     </button>
   );
+
+  if (state.pairing === 'claimed') {
+    return (
+      <section className={`tk-card tk-card--slim tk-card--paired ${className ?? ''}`} aria-label={title}>
+        <div className="tk-card__row">
+          <TransportBadge transport={state.transport} />
+          <span className="tk-card__slim-text">{claimedText(state)}</span>
+          <ReopenControl onReopen={onReopenPairing} disabled={!state.signalingOnline} />
+          {/* A paired presenter doesn't need the Virtual Phone offer; only a way to close it. */}
+          {emulatorOpen && emulatorButton}
+        </div>
+        <RefusalNotice refusals={state.refusals} />
+      </section>
+    );
+  }
 
   if (!expanded) {
     return (
@@ -103,6 +211,7 @@ export function PairingCard({ state, emulatorOpen, onToggleEmulator, title = 'Pa
         {code}
       </div>
       <p className="tk-card__status">{statusText(state)}</p>
+      <RefusalNotice refusals={state.refusals} />
 
       <div className="tk-card__actions">
         <button type="button" className="tk-btn" onClick={copy} disabled={!state.joinUrl}>

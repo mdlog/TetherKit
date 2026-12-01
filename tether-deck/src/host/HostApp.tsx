@@ -224,7 +224,7 @@ export default function HostApp() {
       </header>
 
       <div className="deck-body">
-        <main className={`deck-stage ${state.status === 'connected' ? 'deck-stage--linked' : ''}`}>
+        <main className={`deck-stage ${state.status === 'connected' || state.pairing === 'claimed' ? 'deck-stage--linked' : ''}`}>
           {mode === 'inspector' ? (
             <ThreeInspector
               host={host}
@@ -239,7 +239,12 @@ export default function HostApp() {
 
           <div className="deck-dock">
           <div className="deck-pairing">
-            <PairingCard state={state} emulatorOpen={emulatorOpen} onToggleEmulator={toggleEmulator} />
+            <PairingCard
+              state={state}
+              emulatorOpen={emulatorOpen}
+              onToggleEmulator={toggleEmulator}
+              onReopenPairing={() => host.reopenPairing()}
+            />
           </div>
 
           <div className="deck-toolbar">

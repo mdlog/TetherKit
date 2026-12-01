@@ -218,7 +218,7 @@ body {
   padding: 1.5rem 1.5rem 5rem 300px;
   background: radial-gradient(ellipse at 50% 0%, rgba(92, 225, 230, 0.08), transparent 60%), var(--tk-bg);
 }
-/* Once a phone is linked the pairing card collapses, so the slide can use the full width. */
+/* Once a phone is linked or paired the pairing card is a slim bar, so the slide can use the full width. */
 .deck-stage--linked .slides {
   padding-left: 1.5rem;
 }

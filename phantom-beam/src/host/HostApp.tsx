@@ -397,7 +397,13 @@ export default function HostApp() {
         )}
 
         <div className="pb-pairing">
-          <PairingCard state={state} emulatorOpen={emulatorOpen} onToggleEmulator={toggleEmulator} title="Pair your EMF reader" />
+          <PairingCard
+            state={state}
+            emulatorOpen={emulatorOpen}
+            onToggleEmulator={toggleEmulator}
+            onReopenPairing={() => host.reopenPairing()}
+            title="Pair your EMF reader"
+          />
         </div>
         <LinkedBurst state={state} label="EMF reader linked" />
 
