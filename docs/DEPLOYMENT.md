@@ -33,6 +33,16 @@ Environment variables (all optional):
 
 Generic Docker: `docker build -f signaling-relay/Dockerfile -t tetherkit-relay . && docker run -p 8080:8080 tetherkit-relay`.
 
+### Railway alternative (auto-deploy from GitHub)
+
+`signaling-relay/railway.json` is config as code: Dockerfile build from the repository root, `/healthz` health check, one replica, no sleeping. Its watch patterns redeploy the relay only when relay code, the shared wire types or the lockfile change, so pushing app-only changes does not reset the in-memory rooms.
+
+1. Create a project and an empty service, for example `relay`. Leave **Root Directory** empty, because the Docker build context must be the repository root.
+2. In the service settings, set **Config-as-code path** to `signaling-relay/railway.json`.
+3. Add variables `PORT=8080` and `TRUST_PROXY=1`. After the apps are deployed, add `ALLOWED_ORIGINS`.
+4. Connect the GitHub repo (branch `main`). Every push to `main` that touches a watched path redeploys the relay.
+5. Generate a Railway domain, then check `curl https://<relay>.up.railway.app/healthz`.
+
 ## 2. Apps on Vercel
 
 Create **two Vercel projects** from the same GitHub repo:
