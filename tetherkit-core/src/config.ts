@@ -1,3 +1,5 @@
+import { iceServerList } from './transport/signal-types';
+
 /** Public STUN only; add TURN servers through `iceServers` for strict networks. */
 export const DEFAULT_ICE_SERVERS: RTCIceServer[] = [{ urls: 'stun:stun.l.google.com:19302' }];
 
@@ -36,29 +38,6 @@ export function buildEmulatorUrl(controllerUrl: string, channelId: string): stri
   return url.toString();
 }
 
-const ICE_URL = /^(stun|turn|turns):/;
-const MAX_URLS = 10;
-const MAX_URL_LENGTH = 256;
-const MAX_SECRET_LENGTH = 512;
-
-function validServer(entry: unknown): RTCIceServer | null {
-  if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) return null;
-  const { urls, username, credential } = entry as Record<string, unknown>;
-  const list = typeof urls === 'string' ? [urls] : Array.isArray(urls) ? urls : null;
-  if (!list || list.length === 0 || list.length > MAX_URLS) return null;
-  if (!list.every((url) => typeof url === 'string' && url.length <= MAX_URL_LENGTH && ICE_URL.test(url))) return null;
-  const server: RTCIceServer = { urls: typeof urls === 'string' ? urls : [...(list as string[])] };
-  for (const [key, value] of [
-    ['username', username],
-    ['credential', credential],
-  ] as const) {
-    if (value === undefined) continue;
-    if (typeof value !== 'string' || value.length > MAX_SECRET_LENGTH) return null;
-    server[key] = value;
-  }
-  return server;
-}
-
 /**
  * Validates a list of RTCIceServer (controller-reliability Req 7.2): each entry needs `urls` (a
  * string, or 1–10 strings of at most 256 characters, all `stun:`, `turn:` or `turns:`) and may
@@ -70,14 +49,8 @@ export function validateIceServers(value: unknown): RTCIceServer[] | undefined {
 }
 
 function strictIceServers(value: unknown): RTCIceServer[] | undefined {
-  try {
-    if (Array.isArray(value)) {
-      const servers = value.map(validServer);
-      if (servers.every((server): server is RTCIceServer => server !== null)) return servers;
-    }
-  } catch {
-    /* fall through */
-  }
+  const servers = iceServerList(value);
+  if (servers) return servers;
   console.warn('[tetherkit] Ignoring invalid ICE server config; using the defaults');
   return undefined;
 }

@@ -2,6 +2,7 @@ import { createHash, randomBytes, randomInt, randomUUID, timingSafeEqual } from 
 import {
   ROOM_CODE_ALPHABET,
   ROOM_CODE_LENGTH,
+  type IceServerConfig,
   type PairingState,
   type PeerRole,
   type ServerToClient,
@@ -75,6 +76,8 @@ export interface JoinCredentials {
   token?: string;
   /** Resume secret this phone got when it claimed the room. */
   resume?: string;
+  /** Relay-issued TURN servers for this room, sent with `joined` (controller-reliability Req 8). */
+  iceServers?: IceServerConfig[];
 }
 
 const NOT_FOUND = 'Room not found or expired.';
@@ -237,9 +240,13 @@ export class RoomManager {
     peer.role = 'controller';
     peer.roomId = room.id;
     this.touch(room);
-    peer.send(
-      resume ? { t: 'joined', roomId: room.code, app: room.app, resume } : { t: 'joined', roomId: room.code, app: room.app },
-    );
+    peer.send({
+      t: 'joined',
+      roomId: room.code,
+      app: room.app,
+      ...(resume ? { resume } : {}),
+      ...(credentials.iceServers ? { iceServers: credentials.iceServers } : {}),
+    });
     if (resume) room.host?.send({ t: 'pairing_claimed' });
     if (room.host) {
       room.host.send({ t: 'peer_ready' });

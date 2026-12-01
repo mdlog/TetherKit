@@ -15,6 +15,49 @@ export const RELAY_FRAME_MAX_CHARS = 4096;
 export const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export const ROOM_CODE_LENGTH = 6;
 
+/** An RTCIceServer without DOM types (the relay has none). */
+export interface IceServerConfig {
+  urls: string | string[];
+  username?: string;
+  credential?: string;
+}
+
+const ICE_URL = /^(stun|turn|turns):/;
+
+function iceServer(entry: unknown): IceServerConfig | null {
+  if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) return null;
+  const { urls, username, credential } = entry as Record<string, unknown>;
+  const list = typeof urls === 'string' ? [urls] : Array.isArray(urls) ? urls : null;
+  if (!list || list.length === 0 || list.length > 10) return null;
+  if (!list.every((url) => typeof url === 'string' && url.length <= 256 && ICE_URL.test(url))) return null;
+  const server: IceServerConfig = { urls: typeof urls === 'string' ? urls : [...(list as string[])] };
+  if (username !== undefined) {
+    if (typeof username !== 'string' || username.length > 512) return null;
+    server.username = username;
+  }
+  if (credential !== undefined) {
+    if (typeof credential !== 'string' || credential.length > 512) return null;
+    server.credential = credential;
+  }
+  return server;
+}
+
+/**
+ * The ICE server rules (controller-reliability Req 7.2), shared by the browser and the relay:
+ * each entry needs `urls` (a string, or 1–10 strings of at most 256 characters, all `stun:`,
+ * `turn:` or `turns:`) and may have `username` and `credential` strings of at most 512
+ * characters; other fields are dropped. Any invalid entry makes the whole list null. Never throws.
+ */
+export function iceServerList(value: unknown): IceServerConfig[] | null {
+  try {
+    if (!Array.isArray(value)) return null;
+    const servers = value.map(iceServer);
+    return servers.every((server): server is IceServerConfig => server !== null) ? servers : null;
+  } catch {
+    return null;
+  }
+}
+
 export type SignalErrorCode =
   | 'BAD_MESSAGE'
   | 'ROOM_NOT_FOUND'
@@ -68,9 +111,11 @@ export type ServerToClient =
       resumed: boolean;
       ttlSec: number;
       pairing: PairingState;
+      /** Short-lived TURN servers minted by the relay for this room, when it has a TURN provider. */
+      iceServers?: IceServerConfig[];
     }
   /** `resume` is sent only to the phone that just claimed the room. */
-  | { t: 'joined'; roomId: string; app: string; resume?: string }
+  | { t: 'joined'; roomId: string; app: string; resume?: string; iceServers?: IceServerConfig[] }
   | { t: 'pairing_opened'; roomId: string; token: string }
   | { t: 'pairing_claimed' }
   | { t: 'pairing_refused'; reason: PairingRefusal }

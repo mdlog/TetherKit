@@ -6,9 +6,10 @@
 import { randomBytes } from 'node:crypto';
 import { afterEach, describe, expect, it } from 'vitest';
 import WebSocket from 'ws';
-import type { ServerToClient } from 'tetherkit-core/signal';
+import type { IceServerConfig, ServerToClient } from 'tetherkit-core/signal';
 import { loadConfig } from '../src/config';
 import { createRelay, type Relay } from '../src/relay';
+import type { IceServerMinter } from '../src/turn';
 
 let relay: Relay | null = null;
 const sockets: WebSocket[] = [];
@@ -229,4 +230,74 @@ describe('per-IP connection limit against spoofed headers (40 connections, limit
       expect(statuses.slice(30)).toEqual(Array(10).fill(429));
     });
   }
+});
+
+describe('relay-issued ICE servers (controller-reliability Req 8)', () => {
+  const TURN: IceServerConfig[] = [{ urls: 'turn:turn.example.com:3478?transport=udp', username: '1700003600:room', credential: 'c' }];
+
+  function fakeMinter(result: IceServerConfig[] | null) {
+    const minted: string[] = [];
+    const store = new Map<string, IceServerConfig[]>();
+    const minter: IceServerMinter = {
+      async mintIceServers(roomId) {
+        minted.push(roomId);
+        if (result) store.set(roomId, result);
+        return result;
+      },
+      cached: (roomId) => store.get(roomId) ?? null,
+    };
+    return { minter, minted };
+  }
+
+  async function startWith(minter: IceServerMinter | null): Promise<number> {
+    relay = createRelay(loadConfig({}), { turn: minter });
+    return relay.listen(0);
+  }
+
+  it('sends the minted servers with room_created and with joined', async () => {
+    const { minter } = fakeMinter(TURN);
+    const port = await startWith(minter);
+    const host = await Client.open(port);
+    host.send({ t: 'register_host', app: 'deck' });
+    const created = await host.next('room_created');
+    expect(created.iceServers).toEqual(TURN);
+    const phone = await Client.open(port);
+    phone.send({ t: 'join_room', roomId: created.roomId, token: created.token });
+    expect((await phone.next('joined')).iceServers).toEqual(TURN);
+    await host.next('peer_ready');
+  });
+
+  it('mints for the new code when pairing reopens, so the next phone gets servers too', async () => {
+    const { minter, minted } = fakeMinter(TURN);
+    const port = await startWith(minter);
+    const host = await Client.open(port);
+    host.send({ t: 'register_host', app: 'deck' });
+    const created = await host.next('room_created');
+    host.send({ t: 'reopen_pairing' });
+    const opened = await host.next('pairing_opened');
+    expect(minted).toEqual([created.roomId, opened.roomId]);
+    const phone = await Client.open(port);
+    phone.send({ t: 'join_room', roomId: opened.roomId, token: opened.token });
+    expect((await phone.next('joined')).iceServers).toEqual(TURN);
+  });
+
+  it('sends no iceServers when minting fails, and pairing works as before', async () => {
+    const { minter } = fakeMinter(null);
+    const port = await startWith(minter);
+    const host = await Client.open(port);
+    host.send({ t: 'register_host', app: 'deck' });
+    const created = await host.next('room_created');
+    expect(created).not.toHaveProperty('iceServers');
+    const phone = await Client.open(port);
+    phone.send({ t: 'join_room', roomId: created.roomId, token: created.token });
+    expect(await phone.next('joined')).not.toHaveProperty('iceServers');
+    await host.next('peer_ready');
+  });
+
+  it('sends no iceServers without a TURN provider', async () => {
+    const port = await start();
+    const host = await Client.open(port);
+    host.send({ t: 'register_host', app: 'deck' });
+    expect(await host.next('room_created')).not.toHaveProperty('iceServers');
+  });
 });

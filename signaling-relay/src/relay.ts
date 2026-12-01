@@ -6,6 +6,7 @@ import { WebSocketServer, type RawData, type WebSocket } from 'ws';
 import {
   RELAY_FRAME_MAX_CHARS,
   isValidRoomCode,
+  type IceServerConfig,
   type ServerToClient,
   type SignalErrorCode,
 } from 'tetherkit-core/signal';
@@ -13,6 +14,7 @@ import { clientIp, rateLimitKey } from './client-ip';
 import type { RelayConfig } from './config';
 import { SlidingWindowLimiter, TokenBucket } from './rate-limiter';
 import { RoomManager, type Peer } from './room-manager';
+import { TurnMinter, type IceServerMinter } from './turn';
 
 const SIGNALS_PER_MIN = 300; // SDP + ICE forwarding, per connection
 const MAX_SIGNAL_CHARS = 12 * 1024;
@@ -46,8 +48,14 @@ type Fail = (code: SignalErrorCode, message: string) => void;
  * Builds the relay without side effects: nothing listens, no timer runs and no signal
  * handler is installed until `listen()`. `server.ts` is the production entry point.
  */
-export function createRelay(config: RelayConfig): Relay {
+export interface RelayDeps {
+  /** Overrides the TURN minter built from `config.turn` (tests); null turns TURN off. */
+  turn?: IceServerMinter | null;
+}
+
+export function createRelay(config: RelayConfig, deps: RelayDeps = {}): Relay {
   const rooms = new RoomManager({ ttlMs: config.roomTtlMs, maxRooms: config.maxRooms });
+  const turn: IceServerMinter | null = deps.turn !== undefined ? deps.turn : config.turn ? new TurnMinter(config.turn) : null;
   const connectionLimiter = new SlidingWindowLimiter(config.connectionsPerMin, 60_000);
   const roomOpLimiter = new SlidingWindowLimiter(config.roomOpsPerMin, 60_000);
   const connections = new Set<Connection>();
@@ -151,17 +159,24 @@ export function createRelay(config: RelayConfig): Relay {
         const validResume = resume && isValidRoomCode(resume.roomId) && hostKey ? { roomId: resume.roomId, hostKey } : undefined;
         const result = rooms.registerHost(peer, app, validResume);
         if (!result.ok) return fail(result.code, result.message);
-        peer.send({
-          t: 'room_created',
-          roomId: result.roomId,
-          hostKey: result.hostKey,
-          ...(result.token ? { token: result.token } : {}),
-          app: result.app,
-          resumed: result.resumed,
-          ttlSec: rooms.ttlSeconds,
-          pairing: result.pairing,
-        });
-        if (result.controllerPresent) rooms.announceReady(peer);
+        const created = (iceServers: IceServerConfig[] | null) => {
+          if (!connections.has(conn)) return; // the host left while the credentials were minted
+          peer.send({
+            t: 'room_created',
+            roomId: result.roomId,
+            hostKey: result.hostKey,
+            ...(result.token ? { token: result.token } : {}),
+            app: result.app,
+            resumed: result.resumed,
+            ttlSec: rooms.ttlSeconds,
+            pairing: result.pairing,
+            ...(iceServers ? { iceServers } : {}),
+          });
+          if (result.controllerPresent) rooms.announceReady(peer);
+        };
+        // Short-lived TURN credentials for this room (Req 8); at most 2 s, then none.
+        if (!turn) created(null);
+        else void turn.mintIceServers(result.roomId).then(created, () => created(null));
         return;
       }
 
@@ -172,9 +187,12 @@ export function createRelay(config: RelayConfig): Relay {
         const resume = secretField(msg.resume);
         // A token that is sent but malformed must not count as "no token" (that would claim by code).
         const badToken = msg.token !== undefined && token === undefined;
+        // The host's registration minted this room's servers; a join never waits for a mint.
+        const iceServers = turn?.cached(msg.roomId) ?? null;
         const result = rooms.joinRoom(peer, msg.roomId, {
           ...(token || badToken ? { token: token ?? '' } : {}),
           ...(resume ? { resume } : {}),
+          ...(iceServers ? { iceServers } : {}),
         });
         if (!result.ok) fail(result.code, result.message);
         return;
@@ -185,6 +203,8 @@ export function createRelay(config: RelayConfig): Relay {
         const result = rooms.reopenPairing(peer);
         if (!result.ok) return fail(result.code, result.message);
         peer.send({ t: 'pairing_opened', roomId: result.roomId, token: result.token });
+        // The new code gets its own servers before the next phone scans it.
+        if (turn) void turn.mintIceServers(result.roomId).catch(() => undefined);
         return;
       }
 

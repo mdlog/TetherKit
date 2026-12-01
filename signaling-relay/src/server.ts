@@ -18,10 +18,12 @@ for (const warning of config.warnings) console.warn(`[relay] warning: ${warning}
 
 const relay = createRelay(config);
 const hops = config.clientIp.source === 'x-forwarded-for' ? `, ${config.clientIp.trustedHops} trusted hop(s)` : '';
+// Names the provider and TTL only; the secret never reaches a log line.
+const turn = config.turn ? `${config.turn.provider}, ${config.turn.ttlSec} s credentials` : 'off';
 relay.listen(config.port).then(
   (port) => {
     console.log(
-      `[relay] listening on :${port}${config.signalPath} (max ${config.maxRooms} rooms, TTL ${config.roomTtlMs / 60_000} min, client IP source: ${config.clientIp.source}${hops})`,
+      `[relay] listening on :${port}${config.signalPath} (max ${config.maxRooms} rooms, TTL ${config.roomTtlMs / 60_000} min, client IP source: ${config.clientIp.source}${hops}, TURN: ${turn})`,
     );
   },
   (error: unknown) => {

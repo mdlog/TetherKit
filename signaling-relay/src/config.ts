@@ -1,4 +1,5 @@
 import { CLIENT_IP_SOURCES, type ClientIpConfig, type ClientIpSource } from './client-ip';
+import type { TurnConfig } from './turn';
 
 /** Everything the relay reads from the environment. `loadConfig` is pure, so it is testable. */
 export interface RelayConfig {
@@ -11,6 +12,8 @@ export interface RelayConfig {
   connectionsPerMin: number;
   roomOpsPerMin: number;
   clientIp: ClientIpConfig;
+  /** TURN provider for short-lived credentials, or null (STUN only). */
+  turn: TurnConfig | null;
   /** Problems worth logging at startup that don't stop the relay. */
   warnings: string[];
 }
@@ -22,6 +25,48 @@ export class ConfigError extends Error {
 
 const SOURCE_HELP =
   'Set CLIENT_IP_SOURCE to x-real-ip on Railway, fly-client-ip on Fly, x-forwarded-for (with TRUSTED_PROXY_HOPS) behind another proxy, or leave it unset to use the socket address.';
+
+const DEFAULT_TURN_TTL_SEC = 3600;
+
+/**
+ * TURN settings (controller-reliability Req 8). A missing or wrong variable turns TURN off with
+ * a warning instead of stopping the relay: pairing works without TURN. Warnings never contain
+ * a secret or a URL (a URL could carry credentials).
+ */
+function loadTurn(env: Record<string, string | undefined>, warnings: string[]): TurnConfig | null {
+  const provider = env.TURN_PROVIDER?.trim();
+  if (!provider) return null;
+  let ttlSec = DEFAULT_TURN_TTL_SEC;
+  if (env.TURN_TTL_SEC !== undefined) {
+    const raw = env.TURN_TTL_SEC.trim();
+    const value = /^\d+$/.test(raw) ? Number(raw) : NaN;
+    if (value >= 60 && value <= 86_400) ttlSec = value;
+    else warnings.push(`TURN_TTL_SEC must be a whole number of seconds from 60 to 86400; using ${DEFAULT_TURN_TTL_SEC}.`);
+  }
+  if (provider === 'cloudflare') {
+    const keyId = env.TURN_KEY_ID?.trim();
+    const apiToken = env.TURN_KEY_API_TOKEN?.trim();
+    if (keyId && apiToken) return { provider, ttlSec, keyId, apiToken };
+    warnings.push('TURN_PROVIDER=cloudflare needs TURN_KEY_ID and TURN_KEY_API_TOKEN. TURN is off.');
+    return null;
+  }
+  if (provider === 'coturn') {
+    const urls = (env.TURN_URLS ?? '')
+      .split(',')
+      .map((url) => url.trim())
+      .filter(Boolean);
+    const sharedSecret = env.TURN_SHARED_SECRET?.trim();
+    if (urls.length > 0 && urls.length <= 10 && urls.every((url) => /^(stun|turn|turns):[^\s@]{1,250}$/.test(url)) && sharedSecret) {
+      return { provider, ttlSec, urls, sharedSecret };
+    }
+    warnings.push(
+      'TURN_PROVIDER=coturn needs TURN_URLS (1-10 comma-separated turn:, turns: or stun: URLs, no credentials in them) and TURN_SHARED_SECRET. TURN is off.',
+    );
+    return null;
+  }
+  warnings.push('TURN_PROVIDER must be cloudflare or coturn. TURN is off.');
+  return null;
+}
 
 export function loadConfig(env: Record<string, string | undefined>): RelayConfig {
   const warnings: string[] = [];
@@ -79,6 +124,7 @@ export function loadConfig(env: Record<string, string | undefined>): RelayConfig
     connectionsPerMin: Number(env.RATE_CONNECTIONS_PER_MIN ?? 30),
     roomOpsPerMin: Number(env.RATE_ROOM_OPS_PER_MIN ?? 30),
     clientIp: { source, trustedHops },
+    turn: loadTurn(env, warnings),
     warnings,
   };
 }
