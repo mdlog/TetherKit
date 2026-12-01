@@ -264,6 +264,67 @@
   font-weight: 700;
   letter-spacing: 0.08em;
 }
+.tk-hud {
+  position: relative;
+}
+.tk-hud__live {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+.tk-hud__toggle {
+  font: inherit;
+  color: var(--tk-accent);
+  background: transparent;
+  border: 1px solid var(--tk-border);
+  border-radius: 999px;
+  padding: 0.2rem 0.55rem;
+  cursor: pointer;
+}
+.tk-hud__toggle[aria-expanded='true'] {
+  border-color: var(--tk-accent);
+}
+.tk-hud__toggle:focus-visible {
+  outline: 2px solid var(--tk-accent);
+  outline-offset: 2px;
+}
+/* Hangs below the HUD, anchored right: both apps put the HUD at the right of their top bar. */
+.tk-hud__details {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 30;
+  width: min(460px, calc(100vw - 1.5rem));
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--tk-border);
+  border-radius: 12px;
+  background: var(--tk-panel-solid);
+  color: var(--tk-fg);
+  font: 0.72rem/1.45 var(--tk-mono);
+  text-align: left;
+  white-space: normal;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+}
+.tk-hud__details[hidden] {
+  display: none;
+}
+/* One grid for all rows, so every value starts in the same column. */
+.tk-hud__details dl {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 0.3rem 0.75rem;
+  margin: 0;
+}
+.tk-hud__row {
+  display: contents;
+}
+.tk-hud__row dt {
+  color: var(--tk-muted);
+}
+.tk-hud__row dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
 
 /* ---------- host: split-view emulator ---------- */
 .tk-emulator {
@@ -706,29 +767,42 @@
   clip: rect(0 0 0 0);
   white-space: nowrap;
 }
-/* A fixed toast under the status bar: it never moves the layout. */
+/* A fixed strip right under the status bar, in the same band as the apps' "Linking…" banner,
+   which it covers while it shows. Fixed, so it never moves the layout. The status bar is
+   max(6px, safe-area top) + the button size + 6px + a 1px border. */
 .tk-link-notice {
   position: fixed;
-  top: calc(max(6px, env(safe-area-inset-top)) + 54px);
-  left: 50%;
+  top: calc(max(6px, env(safe-area-inset-top)) + 51px);
+  left: 0;
+  right: 0;
   z-index: 40;
-  max-width: min(92vw, 420px);
-  transform: translate(-50%, -6px);
-  padding: 0.5rem 0.85rem;
-  border: 1px solid var(--tk-border);
-  border-radius: 999px;
-  background: var(--tk-panel-solid);
-  color: var(--tk-fg);
-  font: 600 0.82rem/1.25 var(--tk-font);
+  padding: 0.5rem max(0.9rem, env(safe-area-inset-right)) 0.5rem max(0.9rem, env(safe-area-inset-left));
+  border-bottom: 1px solid var(--tk-border);
+  background: color-mix(in srgb, var(--tk-warn) 12%, var(--tk-panel-solid));
+  color: var(--tk-warn);
+  font: 600 0.8rem/1.25 var(--tk-font);
   text-align: center;
-  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
   opacity: 0;
+  transform: translateY(-4px);
   pointer-events: none;
   transition: opacity 0.15s, transform 0.15s;
 }
 .tk-link-notice--shown {
   opacity: 1;
-  transform: translate(-50%, 0);
+  transform: none;
+}
+.tk-link-notice--ok {
+  background: color-mix(in srgb, var(--tk-ok) 12%, var(--tk-panel-solid));
+  color: var(--tk-ok);
+}
+.tk-link-notice--error {
+  background: color-mix(in srgb, var(--tk-error) 14%, var(--tk-panel-solid));
+  color: var(--tk-error);
+}
+@media (max-width: 339.98px) {
+  .tk-link-notice {
+    top: calc(max(6px, env(safe-area-inset-top)) + 47px);
+  }
 }
 /* An action button while the phone is linking: still tappable (the tap is queued). */
 .tk-awaiting-link {

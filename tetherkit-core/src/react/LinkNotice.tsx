@@ -11,6 +11,7 @@ export interface LinkNoticeProps {
 
 interface Notice {
   text: string;
+  tone: 'wait' | 'ok' | 'error';
   /** How long it stays, in ms; null while it reflects the current queue. */
   ttl: number | null;
 }
@@ -22,7 +23,7 @@ function taps(n: number): string {
 }
 
 /**
- * A short toast under the status bar that says what happened to taps made while the phone was
+ * A short notice under the status bar that says what happened to taps made while the phone was
  * linking (controller-reliability Req 2.5): queued, sent, expired or refused. It is fixed, so
  * it never moves the layout (Req 2.6), and it is a `role="status"` live region. Refusals and
  * expiries also give a short cue through the FeedbackDispatcher (vibration, or sound and glow).
@@ -47,13 +48,13 @@ export function LinkNotice({ controller, state }: LinkNoticeProps) {
           const { sent, expired, rejected } = batch.current;
           batch.current = { sent: 0, expired: 0, rejected: null, scheduled: false };
           if (expired) {
-            setNotice({ text: `${taps(expired)} ${expired === 1 ? 'was' : 'were'} not sent: the link took too long`, ttl: 3000 });
+            setNotice({ text: `${taps(expired)} ${expired === 1 ? 'was' : 'were'} not sent: the link took too long`, tone: 'error', ttl: 3000 });
             controller.feedback.vibrate(ERROR_CUE, 0.5);
           } else if (rejected) {
-            setNotice({ text: rejected === 'queue-full' ? 'Too many taps queued' : 'Not connected', ttl: 2000 });
+            setNotice({ text: rejected === 'queue-full' ? 'Too many taps queued' : 'Not connected', tone: 'error', ttl: 2000 });
             controller.feedback.vibrate(ERROR_CUE, 0.5);
           } else if (sent) {
-            setNotice({ text: `Sent ${sent} queued tap${sent === 1 ? '' : 's'}`, ttl: 1500 });
+            setNotice({ text: `Sent ${sent} queued tap${sent === 1 ? '' : 's'}`, tone: 'ok', ttl: 1500 });
           }
         });
       }),
@@ -64,12 +65,12 @@ export function LinkNotice({ controller, state }: LinkNoticeProps) {
   const queued = state.queuedActions;
   useEffect(() => {
     if (queued > lastQueued.current) {
-      setNotice({ text: `Linking… ${taps(queued)} queued`, ttl: null });
+      setNotice({ text: `Linking… ${taps(queued)} queued`, tone: 'wait', ttl: null });
       controller.feedback.vibrate([12], 0.25);
     } else if (queued === 0) {
       setNotice((current) => (current?.ttl === null ? null : current));
     } else {
-      setNotice({ text: `Linking… ${taps(queued)} queued`, ttl: null });
+      setNotice({ text: `Linking… ${taps(queued)} queued`, tone: 'wait', ttl: null });
     }
     lastQueued.current = queued;
   }, [controller, queued]);
@@ -82,7 +83,11 @@ export function LinkNotice({ controller, state }: LinkNoticeProps) {
 
   return (
     <>
-      <div className={`tk-link-notice ${notice ? 'tk-link-notice--shown' : ''}`} role="status" aria-live="polite">
+      <div
+        className={`tk-link-notice${notice ? ` tk-link-notice--shown tk-link-notice--${notice.tone}` : ''}`}
+        role="status"
+        aria-live="polite"
+      >
         {notice?.text}
       </div>
       {!state.linked && (
