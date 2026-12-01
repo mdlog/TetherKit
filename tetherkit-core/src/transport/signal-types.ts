@@ -25,12 +25,30 @@ export type SignalErrorCode =
   | 'TOO_MANY_ROOMS'
   | 'PAYLOAD_TOO_LARGE'
   | 'ROOM_EXPIRED'
-  | 'REPLACED';
+  | 'REPLACED'
+  /** The room already has its phone; only that phone's resume secret gets in. */
+  | 'ROOM_CLAIMED'
+  /** The host chose "Pair a different phone"; this phone was disconnected. */
+  | 'UNPAIRED';
+
+/**
+ * Pairing is single-use (spec: .kiro/specs/pairing-security).
+ * - `open`: the QR token, or the room code alone, lets one phone claim the room.
+ * - `claimed`: a phone has paired. Only its resume secret admits anyone, until the
+ *   host sends `reopen_pairing`, which issues a new code and token.
+ */
+export type PairingState = 'open' | 'claimed';
+/** Why the relay refused a join, as told to the host (never the device's address). */
+export type PairingRefusal = 'claimed' | 'bad_token' | 'retired_code';
 
 /** Messages a browser sends to the relay. */
 export type ClientToServer =
-  | { t: 'register_host'; app: string; resume?: { roomId: string; token: string } }
-  | { t: 'join_room'; roomId: string; token?: string }
+  /** `resume.hostKey` is the desktop-only credential from `room_created`; never the QR token. */
+  | { t: 'register_host'; app: string; resume?: { roomId: string; hostKey: string } }
+  /** `resume` is the secret this phone got in `joined` when it claimed the room. */
+  | { t: 'join_room'; roomId: string; token?: string; resume?: string }
+  /** Host only: unpair the current phone and open pairing with a new code and token. */
+  | { t: 'reopen_pairing' }
   | { t: 'signal_offer'; data: unknown }
   | { t: 'signal_answer'; data: unknown }
   | { t: 'signal_ice'; data: unknown }
@@ -40,8 +58,22 @@ export type ClientToServer =
 
 /** Messages the relay sends to a browser. */
 export type ServerToClient =
-  | { t: 'room_created'; roomId: string; token: string; app: string; resumed: boolean; ttlSec: number }
-  | { t: 'joined'; roomId: string; app: string }
+  | {
+      t: 'room_created';
+      roomId: string;
+      hostKey: string;
+      /** Only when a token was minted for this message (new room, or a resume while open). */
+      token?: string;
+      app: string;
+      resumed: boolean;
+      ttlSec: number;
+      pairing: PairingState;
+    }
+  /** `resume` is sent only to the phone that just claimed the room. */
+  | { t: 'joined'; roomId: string; app: string; resume?: string }
+  | { t: 'pairing_opened'; roomId: string; token: string }
+  | { t: 'pairing_claimed' }
+  | { t: 'pairing_refused'; reason: PairingRefusal }
   | { t: 'peer_ready' }
   | { t: 'peer_left'; role: PeerRole }
   | { t: 'signal_offer'; data: unknown }
