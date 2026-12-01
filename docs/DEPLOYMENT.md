@@ -62,7 +62,16 @@ Keep "Include source files outside of the Root Directory" enabled (the default),
 Then set `ALLOWED_ORIGINS=https://<tether-deck-url>,https://<phantom-beam-url>` on the relay and redeploy it.
 
 ### Cloudflare Pages alternative
-Build command `pnpm --filter <app> build`, output directory `<app>/dist`, and the same env vars. `public/_redirects` already maps `/control` to `index.html`.
+Create one Pages project per app from the GitHub repo (Workers & Pages → Create → "Continue to Pages" → Import a Git repository). Leave the root directory empty.
+
+| Setting | tether-deck | phantom-beam |
+| --- | --- | --- |
+| Build command | `pnpm --filter tether-deck build` | `pnpm --filter phantom-beam build` |
+| Build output directory | `tether-deck/dist` | `phantom-beam/dist` |
+| Env vars | `VITE_SIGNALING_URL`, `VITE_SIBLING_URL`, `PNPM_VERSION=12.6.0` | same |
+
+- `public/_redirects` rewrites `/control` to `/`. Don't point it at `/index.html`: Pages turns that into a 308 redirect to `/`, and the phone would load the desktop view.
+- `public/_headers` sets the same headers as `vercel.json`.
 
 ## 3. Smoke test (incognito, ~2 minutes)
 
