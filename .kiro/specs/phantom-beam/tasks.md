@@ -67,7 +67,7 @@
     - _Requirements: 4.1_
   - [x] 8.2 Add a 74 px centre reticle and reduce TARGET LOCKED bar from 220 px to 140 px
     - _Requirements: 4.6_
-  - [x] 8.3 Lock-acquired haptic `[35,35,95]`, charge pulses at 25/50/75%, haptic test button with a motor / no-motor icon
+  - [x] 8.3 Lock-acquired haptic `[35,35,95]`, charge pulses at 25/50/75%, MOTOR · TEST / NO MOTOR · AUDIO capability button
     - _Requirements: 4.2, 4.3_
   - [x] 8.4 Add G7 tests and re-run balance simulation; browser test records the lock pattern and all three charge pulses through a `navigator.vibrate` spy
     - _Requirements: 4_

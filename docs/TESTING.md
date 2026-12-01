@@ -42,7 +42,7 @@ The run used Playwright driving system Chrome against the dev servers. It is not
 | v2 — positional voice for an active ghost (pan/proximity from `ghostVoices`) | ✅ |
 | lock precision — acquisition inside 10°, retained to 14°; 74 px reticle and 140 px progress bar | ✅ |
 | lock haptic — browser vibration spy recorded `[35,35,95]` on acquisition and `28`/`38`/`48` ms at 25/50/75% charge | ✅ |
-| haptic capability — the phone's haptic test button shows a green vibrate icon when the Vibration API exists, otherwise a yellow crossed-out icon (audio fallback) | ✅ |
+| haptic capability — phone shows `MOTOR · TEST` when Vibration API exists, otherwise `NO MOTOR · AUDIO` | ✅ |
 | no page errors / console errors in any run | ✅ |
 
 Balance after auto-walk (headless simulation of `stepGame`, UV pressed only when LOCKED):
@@ -75,7 +75,7 @@ The host slerp went from τ ≈ 55 ms to ≈ 33 ms.
 
 ## Manual device matrix (to do on real hardware before the deadline)
 
-- [ ] Android Chrome: gyro, **tap the vibrate icon and confirm vibration**, confirm the distinct lock double-pulse plus 25/50/75% charge pulses, Wake Lock, P2P on Wi-Fi, P2P/relay on 4G/5G
-- [ ] iPhone Safari: permission prompt in the Connect tap, the **crossed-out vibrate icon** is expected (Safari has no Vibration API), audio + edge-glow fallback, Wake Lock (iOS 18.4+)
+- [ ] Android Chrome: gyro, **tap MOTOR · TEST and confirm vibration**, confirm the distinct lock double-pulse plus 25/50/75% charge pulses, Wake Lock, P2P on Wi-Fi, P2P/relay on 4G/5G
+- [ ] iPhone Safari: permission prompt in the Connect tap, **NO MOTOR · AUDIO** is expected (Safari has no Vibration API), audio + edge-glow fallback, Wake Lock (iOS 18.4+)
 - [ ] In-app browser (WhatsApp / Instagram): banner + touch trackpad
 - [ ] One-laptop judge flow in incognito: a deck round + a phantom hunt in < 90 s
