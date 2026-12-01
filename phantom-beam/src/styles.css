@@ -1099,6 +1099,13 @@ body.is-controller {
   width: auto;
   overflow: visible;
 }
+/* The Matron's jar: as tall as the panel allows, leaving room for the label. */
+.pc-capture--large .pc-capture__jar {
+  height: min(80%, 13rem);
+}
+.pc-capture--large .pc-capture__label {
+  font-size: 0.9rem;
+}
 .pc-capture__jar .pc-jar__glass {
   fill: rgba(217, 255, 232, 0.07);
   stroke: var(--jar-color);

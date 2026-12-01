@@ -29,7 +29,7 @@ Last updated: **2026-12-01 (WITA)**. Deadline: **Fri Dec 4, 2026, 2:00 PM PT = S
   - the ghost shader with wisps, the film look with adaptive quality (`?quality=`, the **FX** button), candles that gutter;
   - three waves in 90 s with 6 entities and the Matron; the locked voice in the phone's speaker (`TactileSynth.context` in core);
   - a new e2e suite `pnpm test:phantom` (4 tests, in CI) and `pnpm --filter e2e shots:phantom` for review screenshots.
-  - Gate on the branch: core 129, relay 103, deck 3, phantom-beam 38 unit tests; layout 72/72 (2 CPUs: 200.1 s); `test:phantom` 4/4 (2 CPUs: 1.7 min); core 16.3 KB gzip; phantom-beam `HostApp` chunk 169.24 KB gzip (from 159.08).
+  - Gate on the branch: core 129, relay 103, deck 3, phantom-beam 48 unit tests (after the final review's fix pass); layout 72/72 (2 CPUs: 207.8 s); `test:phantom` 4/4 (2 CPUs: 1.8 min); core 16.3 KB gzip; phantom-beam `HostApp` chunk 169.28 KB gzip (from 159.08).
   - Requirements changed in `.kiro/specs/phantom-beam/requirements.md` (90 s, 6 entities, waves, the Matron, the flash rule) are marked "changed outside Kiro". Every decision taken during the build is listed in the branch's final report.
 - **2026-12-01, outside Kiro (Claude Code), `controller-reliability` deployed:** with the owner's go-ahead, `main` was fast-forwarded to `d0055e3` and pushed. Cloudflare Pages (both apps) and the Railway relay deployed; the live chunks carry the new UI text.
   - On production: `test:pairing` 1 passed, `test:link` 2 passed, and the relay latency row was measured (p50 216 ms, p95 220.9 ms; a miss against 110 ms, as expected).

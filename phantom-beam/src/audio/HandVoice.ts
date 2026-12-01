@@ -7,6 +7,7 @@
  */
 import { clamp, type TactileSynth } from 'tetherkit-core';
 import type { EntityKind, HandVoiceSync } from '../shared/phantom-protocol';
+import { voiceShape, whisperHz } from './timbre';
 
 const MAX_GAIN = 0.35;
 const TIME_CONSTANT = 0.15;
@@ -40,11 +41,11 @@ export class HandVoice {
     if (!v) return;
     const nodes = this.nodes ?? (this.nodes = this.build(ctx, v.kind));
     nodes.gain.gain.setTargetAtTime(handVoiceGain(v.level, this.synth.muted, this.synth.volume), t, TIME_CONSTANT);
-    if (v.kind === 'mimic') {
+    if (voiceShape(v.kind) === 'growl') {
       nodes.filter.frequency.setTargetAtTime(300 + v.banish * 1800, t, 0.08);
       nodes.oscs.forEach((osc, i) => osc.frequency.setTargetAtTime((i === 0 ? 55 : 82.4) * (1 + v.banish), t, 0.1));
     } else {
-      nodes.filter.frequency.setTargetAtTime((v.kind === 'matron' ? 700 : 1500) + v.banish * 2500, t, 0.05);
+      nodes.filter.frequency.setTargetAtTime(whisperHz(v.kind, v.banish), t, 0.05);
     }
   }
 
@@ -86,7 +87,7 @@ export class HandVoice {
     breath.start(0, Math.random() * 1.5);
     sources.push(breath);
 
-    if (kind === 'mimic') {
+    if (voiceShape(kind) === 'growl') {
       filter.type = 'lowpass';
       filter.Q.value = 4;
       for (const freq of [55, 82.4]) {
@@ -101,7 +102,7 @@ export class HandVoice {
     } else {
       filter.type = 'bandpass';
       filter.Q.value = 7;
-      filter.frequency.value = kind === 'matron' ? 700 : 1500;
+      filter.frequency.value = whisperHz(kind, 0);
     }
     return { kind, gain, filter, sources, oscs };
   }

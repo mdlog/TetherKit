@@ -17,6 +17,18 @@ export function newCaptures(prev: readonly EntityKind[], next: readonly EntityKi
   return continues ? next.slice(prev.length) : [...next];
 }
 
+/**
+ * What the phone treats as caught. A desktop from before the haunting upgrade sends only the
+ * `banished` count, not the kinds: pad with Wraiths up to that count (at most a shelf's worth), so
+ * a new phone on an old desktop still fills a jar per banish.
+ */
+export function caughtKinds(captured: readonly EntityKind[], banished: unknown): EntityKind[] {
+  const count = typeof banished === 'number' && Number.isFinite(banished) ? Math.min(MAX_JARS, Math.floor(banished)) : 0;
+  const out = [...captured];
+  while (out.length < count) out.push('wraith');
+  return out;
+}
+
 /** One slot per jar: the captured kinds first, then empty jars (null) up to `total`. */
 export function jarSlots(captured: readonly EntityKind[], total: number): (EntityKind | null)[] {
   const wanted = Number.isFinite(total) ? Math.max(0, Math.floor(total)) : MAX_JARS;

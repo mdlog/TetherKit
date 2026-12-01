@@ -21,3 +21,13 @@ export function waver(t: number, depth: number, seed = 0): number {
   const dim = 0.5 + 0.5 * s; // 0..1
   return 1 - d * dim;
 }
+
+/**
+ * How much a banished entity's body swells and shrinks while UV Surge burns it: a size factor
+ * around 1, up to ±8% at full banish progress. 2.5 swells a second: the body carries the bright
+ * burn band under bloom, so a faster pulse would flash.
+ */
+export function banishPulse(t: number, banish: number): number {
+  if (!Number.isFinite(t) || !Number.isFinite(banish)) return 1;
+  return 1 + Math.max(0, Math.min(1, banish)) * 0.08 * Math.sin(2 * Math.PI * 2.5 * t);
+}

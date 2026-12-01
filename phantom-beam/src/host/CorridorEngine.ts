@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import type { EntityKind } from '../shared/phantom-protocol';
 import { stepCandle, type CandleState } from './candles';
 import { capturePoint } from './capture-path';
-import { waver } from './flicker';
+import { banishPulse, waver } from './flicker';
 import { createGhostMaterial } from './ghost-material';
 import { createPostChain, type PostChain } from './post';
 import type { QualityLevel } from './quality';
@@ -423,7 +423,7 @@ export class CorridorEngine {
     (uniforms.uTint!.value as THREE.Color).setRGB(1, 1, 1).lerp(UV_TINT, Math.max(ghost.banish, ghost.dissolve));
     view.auraMat.opacity = (0.06 + proximity * 0.28 + ghost.banish * 0.4) * fade * (1 - ghost.reveal * 0.4);
     view.auraMat.color.set(KIND_COLORS[ghost.kind]).lerp(UV, ghost.banish);
-    const grow = 1 + ghost.dissolve * 0.7 + ghost.banish * 0.08 * Math.sin(t * 40);
+    const grow = ghost.dissolve * 0.7 + banishPulse(t, ghost.banish);
     view.body.scale.set(view.baseScale.x * grow, view.baseScale.y * grow, 1);
     // Billboard: the plane always faces the lens.
     view.body.quaternion.copy(this.camera.quaternion);

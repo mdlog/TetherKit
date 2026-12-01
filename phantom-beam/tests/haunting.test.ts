@@ -6,12 +6,15 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { MATRON_BANISH_SEC, SESSION_SEC, WAVE_LULL_SEC, WAVES, createGame, eyeOf, snapshot, startGame, stepGame } from '../src/host/game/session';
 import type { GameEvent, GameState, Ghost } from '../src/host/game/types';
+import type { Phase } from '../src/shared/phantom-protocol';
 import { capturedKinds, parseHandVoice } from '../src/shared/phantom-protocol';
 import { ghostVoices, handVoiceOf } from '../src/host/game/voices';
 import { handVoiceGain } from '../src/audio/HandVoice';
-import { jarSlots, newCaptures } from '../src/controller/jars';
+import { voiceShape, whisperHz } from '../src/audio/timbre';
+import { MAX_JARS, caughtKinds, jarSlots, newCaptures } from '../src/controller/jars';
+import { waveCardFor } from '../src/controller/waves';
 import { capturePoint } from '../src/host/capture-path';
-import { waver } from '../src/host/flicker';
+import { banishPulse, waver } from '../src/host/flicker';
 import { RELIGHT_AFTER_SEC, SNUFF_DISTANCE, stepCandle, type CandleState } from '../src/host/candles';
 import type { Vec3 } from '../src/host/game/types';
 
@@ -378,5 +381,93 @@ describe('the locked entity speaks from the phone (G4)', () => {
         if (muted) expect(gain).toBe(0);
       }),
     );
+  });
+});
+
+describe('the phone’s wave cards (G3)', () => {
+  /** Feeds a run of syncs through the rule and lists the cards shown. */
+  function cards(syncs: [Phase, number][], start = 0): number[] {
+    let last = start;
+    const shown: number[] = [];
+    for (const [phase, wave] of syncs) {
+      const next = waveCardFor(last, phase, wave);
+      last = next.last;
+      if (next.show !== null) shown.push(next.show);
+    }
+    return shown;
+  }
+
+  it('announces each wave once, in order', () => {
+    expect(cards([['lobby', 0], ['playing', 1], ['playing', 1], ['playing', 2], ['playing', 3], ['playing', 3]])).toEqual([1, 2, 3]);
+  });
+
+  it('announces wave 1 again after PLAY AGAIN, even when the first sync of the new hunt is already wave 1', () => {
+    expect(cards([['playing', 1], ['playing', 2], ['playing', 3], ['won', 3], ['playing', 1], ['playing', 2]])).toEqual([1, 2, 3, 1, 2]);
+    expect(cards([['playing', 1], ['lost', 1], ['playing', 1]])).toEqual([1, 1]);
+  });
+
+  it('a phone that joins mid-hunt shows the current wave once', () => {
+    expect(cards([['playing', 2], ['playing', 2], ['playing', 3]])).toEqual([2, 3]);
+  });
+});
+
+describe('a new phone with a desktop from the previous deploy (G1)', () => {
+  it('an older desktop sends no kinds, only the count: the shelf still fills one jar per banish', () => {
+    expect(caughtKinds([], 2)).toEqual(['wraith', 'wraith']);
+    expect(caughtKinds(['mimic'], 3)).toEqual(['mimic', 'wraith', 'wraith']);
+  });
+
+  it('a current desktop’s list is kept as it is', () => {
+    expect(caughtKinds(['wraith', 'matron'], 2)).toEqual(['wraith', 'matron']);
+    expect(caughtKinds([], 0)).toEqual([]);
+  });
+
+  it('never throws, keeps the caught kinds first and never pads past the shelf', () => {
+    fc.assert(
+      fc.property(fc.array(fc.constantFrom('wraith', 'mimic', 'matron') as fc.Arbitrary<'wraith' | 'mimic' | 'matron'>, { maxLength: 12 }), fc.anything(), (captured, banished) => {
+        const out = caughtKinds(captured, banished);
+        expect(out.slice(0, captured.length)).toEqual(captured);
+        expect(out.length).toBeGreaterThanOrEqual(captured.length);
+        expect(out.length).toBeLessThanOrEqual(Math.max(captured.length, MAX_JARS));
+      }),
+    );
+    expect(caughtKinds([], 1e9)).toHaveLength(MAX_JARS);
+    expect(caughtKinds([], Number.NaN)).toEqual([]);
+    expect(caughtKinds([], '3')).toEqual([]);
+  });
+});
+
+describe('each entity sounds the same on both screens (G4.2)', () => {
+  it('a Wraith and the Matron whisper, a Mimic growls', () => {
+    expect(voiceShape('wraith')).toBe('whisper');
+    expect(voiceShape('matron')).toBe('whisper');
+    expect(voiceShape('mimic')).toBe('growl');
+  });
+
+  it('the Matron whispers lower than a Wraith, and both rise as they are banished', () => {
+    expect(whisperHz('wraith', 0)).toBe(1500);
+    expect(whisperHz('matron', 0)).toBe(700);
+    expect(whisperHz('wraith', 1)).toBe(4000);
+    expect(whisperHz('matron', 1)).toBe(3200);
+  });
+});
+
+describe('a burning entity pulses at most 3 times a second (G2.5)', () => {
+  it('the banish pulse swells at most 3 times in any second, within ±8%', () => {
+    fc.assert(
+      fc.property(fc.double({ min: 0, max: 1000, noNaN: true }), fc.double({ min: 0.05, max: 1, noNaN: true }), (t0, banish) => {
+        let pulses = 0;
+        let prev = banishPulse(t0, banish);
+        for (let i = 1; i <= 1000; i++) {
+          const v = banishPulse(t0 + i / 1000, banish);
+          if (prev < 1 && v >= 1) pulses++;
+          expect(Math.abs(v - 1)).toBeLessThanOrEqual(0.08 + 1e-12);
+          prev = v;
+        }
+        expect(pulses).toBeLessThanOrEqual(3);
+      }),
+    );
+    expect(banishPulse(1, 0)).toBe(1);
+    expect(banishPulse(Number.NaN, 1)).toBe(1);
   });
 });

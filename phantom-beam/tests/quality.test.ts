@@ -31,6 +31,20 @@ describe('QualityGovernor', () => {
     for (let t = 20_100; t <= 30_000; t += 100) expect(governor.observe(120, t)).toBe(0);
   });
 
+  it('a long gap between readings (a hidden tab, a compile stall) does not step down a fast machine', () => {
+    const governor = auto();
+    let t = 0;
+    for (let round = 0; round < 4; round++) {
+      for (let i = 0; i < 10; i++, t += 500) expect(governor.observe(60, t)).toBe(3);
+      // The tab is hidden for 4 s: no frames, so the next window reads about 1 fps.
+      t += 4000;
+      expect(governor.observe(1, t)).toBe(3);
+    }
+    // Real slowness after the gap still steps down 2 s later.
+    for (let i = 1; i <= 3; i++) governor.observe(20, t + i * 500);
+    expect(governor.observe(20, t + 2000)).toBe(2);
+  });
+
   it('a level chosen by hand turns the automatic choice off', () => {
     const governor = auto();
     governor.choose(2);

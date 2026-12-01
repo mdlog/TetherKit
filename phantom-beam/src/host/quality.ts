@@ -14,6 +14,11 @@ export type QualityLevel = 0 | 1 | 2 | 3;
 
 export const LOW_FPS = 30;
 export const LOW_FPS_MS = 2000;
+/**
+ * Readings come every 500 ms while frames render. A longer gap means the page was hidden or the
+ * main thread stalled (a shader compile): that reading measures the gap, not the machine.
+ */
+export const READING_GAP_MS = 1500;
 
 const LABELS = ['MIN', 'LOW', 'MED', 'HIGH'] as const;
 
@@ -34,6 +39,8 @@ export class QualityGovernor {
   private automatic: boolean;
   /** When the frame rate was last fine (or when watching began); null before the first reading. */
   private since: number | null = null;
+  /** When the previous reading came. */
+  private last: number | null = null;
 
   constructor(start: { level: QualityLevel; auto: boolean }) {
     this.current = start.level;
@@ -51,7 +58,9 @@ export class QualityGovernor {
   /** One frame-rate reading; returns the level to use. */
   observe(fps: number, now: number): QualityLevel {
     if (!this.automatic || !Number.isFinite(fps) || !Number.isFinite(now)) return this.current;
-    if (fps >= LOW_FPS || this.since === null) {
+    const gap = this.last === null ? 0 : now - this.last;
+    this.last = now;
+    if (fps >= LOW_FPS || this.since === null || gap > READING_GAP_MS) {
       this.since = now;
       return this.current;
     }

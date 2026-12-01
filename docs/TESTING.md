@@ -7,7 +7,7 @@ CI (`.github/workflows/ci.yml`) runs `pnpm install --frozen-lockfile`, `typechec
 ## Automated
 
 ```bash
-pnpm test           # 129 core tests (P1–P11, P16–P18, host and controller link, synth context) + 103 relay tests (P12–P15, TURN, examples) + 3 deck tests (queued zoom) + 38 phantom-beam tests (game rules, haunting)
+pnpm test           # 129 core tests (P1–P11, P16–P18, host and controller link, synth context) + 103 relay tests (P12–P15, TURN, examples) + 3 deck tests (queued zoom) + 48 phantom-beam tests (game rules, haunting)
 pnpm typecheck      # all 5 packages (core, relay, both apps, e2e)
 pnpm build          # production builds + core bundle budget (fails above 25 KB gzip)
 pnpm size           # core 16.3 KB gzip against the 25 KB budget
@@ -29,7 +29,7 @@ pnpm --filter e2e measure:latency …   # latency numbers for the table below (n
 | `tetherkit-core/tests/feedback.pbt.test.ts` | P9 vibration sanitizer, P10 throttle interval + heartbeat |
 | `tetherkit-core/tests/host.test.ts` | The host's pairing states driven with a fake signaling socket: open, claimed, reopened, resumed with and without a saved token, and a relay from before single-use pairing (the QR still shows) |
 | `phantom-beam/tests/game.pbt.test.ts` | G1 EMF bounds + monotonicity, G3/G4 banish invariants and single ending under random play, G6 auto-walk, G7 precise 10° acquire / 14° hold lock cone |
-| `phantom-beam/tests/{haunting,geiger,quality}.test.ts` (phantom-haunting, written outside Kiro) | Captured kinds and the jar shelf, the capture path's endpoints and swirl, every flicker and the Geiger glow at most 3 flashes a second, candles, the three waves (deadlines, the 2.5 s lull, a clock jump starting two waves in one step), the Matron (4 s of UV, one blink at half progress, no early win), the hand voice (`handVoiceOf`, `parseHandVoice` over `fc.anything()`, `handVoiceGain`), and the adaptive quality governor |
+| `phantom-beam/tests/{haunting,geiger,quality}.test.ts` (phantom-haunting, written outside Kiro) | Captured kinds and the jar shelf, the capture path's endpoints and swirl, every flicker and the Geiger glow at most 3 flashes a second, candles, the three waves (deadlines, the 2.5 s lull, a clock jump starting two waves in one step), the Matron (4 s of UV, one blink at half progress, no early win), the phone's wave cards (wave 1 announced again after PLAY AGAIN), a new phone's shelf with a desktop from the previous deploy (`caughtKinds`), the hand voice (`handVoiceOf`, `parseHandVoice` over `fc.anything()`, `handVoiceGain`) and each kind's voice on both screens, the banish pulse (at most 3 swells a second), and the adaptive quality governor (including a hidden tab that must not step it down) |
 | `signaling-relay/tests/pairing.pbt.test.ts` | P12 single-use pairing, P13 a resume secret admits only its phone, P14 reopening invalidates the old code, token and secret. One model-based `fc.commands` test (300 runs of up to 40 joins, disconnects, host reloads and reopens) against the real `RoomManager` |
 | `signaling-relay/tests/client-ip.pbt.test.ts` | P15 the rate-limit address can't be forged: any header prefix, every client IP mode (1000 runs each) |
 | `signaling-relay/tests/room-manager.test.ts` | One example per row of the join decision table, host resume, the 30 s host grace, the 15 min expiry, signaling keepalives keeping a paired room alive through a 20-minute P2P talk, the retired-code cap, hashed secrets |
@@ -148,20 +148,21 @@ Playwright (`e2e/`) starts the relay and both apps on free ports, pairs a mobile
 | After the landscape layouts | 63/63 cells ok in 68.4 s; most of the time is the full 60 s hunt ([`layout-landscape-green.txt`](layout-landscape-green.txt)) |
 | After the CI fix (hunt clock jump, 30 s for the inspector's first switch) | 63/63 cells ok in 43.0 s; on 2 CPUs (`CI=1 taskset -c 0,1 pnpm test:layout`), which reproduced CI's two timeouts before the fix, 63/63 in 162.4 s |
 | phantom-haunting (capture replay run added, 90 s hunt, wave cards) | 72/72 cells ok in 65.0 s; on 2 CPUs 72/72 in 200.1 s. One earlier 2-CPU run timed out opening the first host page (pairing code after 20 s while a second WebGL host page started beside it); the unchanged rerun passed |
+| After the final review's fixes (the Matron's large capture jar) | 72/72 cells ok in 64.1 s; on 2 CPUs 72/72 in 207.8 s |
 
 ## phantom-beam end to end (`pnpm test:phantom`)
 
 Four Playwright tests against the local stack, one worker, each closing its pages when done (a WebGL page left rendering starves the next test on a 2-CPU runner):
 
-- a banished entity is caught in a jar on the phone: the PURIFIED jar fills, and the jar and its label fit inside the capture overlay;
+- a banished entity is caught in a jar on the phone: the PURIFIED jar fills, and the jar and its label fit inside the capture overlay; the Matron's jar is at least 1.25× a Wraith's and still fits, also at 320×568 and 640×360;
 - a jump scare never makes either page scroll, even on a landscape phone (932×430, 12 samples on both pages);
 - the EMF panel and its readout stay whole at every phone size, beside the stats, in a hunt and on the result screen;
 - the final wave reaches the phone: at 59.5 s, "FINAL WAVE · THE MATRON" shows on both screens.
 
 | Run | Result |
 | --- | --- |
-| Local (`pnpm test:phantom`) | 4 passed in 47.5 s |
-| 2 CPUs (`CI=1 taskset -c 0,1 pnpm test:phantom`) | 4 passed in 1.7 min |
+| Local (`pnpm test:phantom`) | 4 passed in 49.9 s |
+| 2 CPUs (`CI=1 taskset -c 0,1 pnpm test:phantom`) | 4 passed in 1.8 min |
 
 ## Latency (controller-reliability Req 9)
 
@@ -204,7 +205,7 @@ It opens two connections and one room for about a minute. The spread is small (m
 
 The design estimated about 1.4 KB for the core. The measured 3.1 KB also includes the host's link record and the TURN merge. The core stays well under the 25 KB budget.
 
-phantom-haunting (written outside Kiro) adds only `TactileSynth.context` to the core: `tetherkit-core` stays at 51.4 KB min / 16.3 KB gzip, and `tetherkit-core/react` is 95.2 KB min / 31.8 KB gzip. The app grows: phantom-beam's desktop chunk (`HostApp`, three.js included) is 169.24 KB gzip, up from 159.08 KB before the upgrade (post-processing, the ghost shader, the Matron); the phone chunk (`ControllerApp`) is 8.87 KB gzip (`pnpm build`).
+phantom-haunting (written outside Kiro) adds only `TactileSynth.context` to the core: `tetherkit-core` stays at 51.4 KB min / 16.3 KB gzip, and `tetherkit-core/react` is 95.2 KB min / 31.8 KB gzip. The app grows: phantom-beam's desktop chunk (`HostApp`, three.js included) is 169.28 KB gzip, up from 159.08 KB before the upgrade (post-processing, the ghost shader, the Matron); the phone chunk (`ControllerApp`) is 8.97 KB gzip (`pnpm build`).
 
 ## Manual device matrix (to do on real hardware before the deadline)
 
@@ -213,4 +214,4 @@ phantom-haunting (written outside Kiro) adds only `TactileSynth.context` to the 
 - [ ] In-app browser (WhatsApp / Instagram): banner + touch trackpad
 - [ ] One-laptop judge flow in incognito: a deck round + a phantom hunt in < 90 s
 - [ ] Pairing on real phones: scan, lock the screen for a minute, unlock (rejoins by itself); a second phone scanning the projector QR is refused
-- [ ] *owner* — phantom-beam hand voice (phantom-haunting Task 9, written outside Kiro): on a real phone, lock the beam on an entity and its whisper (Wraith, Matron) or growl (Mimic) moves into the phone speaker while the desktop voice drops to 30%; with the phone's mute toggle on, the phone goes silent. Automated so far: unit tests for `handVoiceOf`, `parseHandVoice` and `handVoiceGain`, and a scripted local run in which the phone starts its looping voice only after the lock.
+- [ ] *owner* — phantom-beam hand voice (phantom-haunting Task 9, written outside Kiro): on a real phone, lock the beam on each kind in turn and its whisper (Wraith, Matron) or growl (Mimic) moves into the phone speaker while the desktop voice drops to 30%; with the phone's mute toggle on, the phone goes silent. Listen for the Mimic especially: phone speakers roll off below about 300–500 Hz, so its growl may be faint until UV Surge raises it. Automated so far: unit tests for `handVoiceOf`, `parseHandVoice` and `handVoiceGain`, and a scripted local run in which the phone starts its looping voice only after the lock.

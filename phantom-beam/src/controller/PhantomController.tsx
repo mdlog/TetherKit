@@ -13,11 +13,12 @@ import {
   type ScareKind,
 } from '../shared/phantom-protocol';
 import { HandVoice } from '../audio/HandVoice';
+import { waveCardFor } from './waves';
 import { scareFaceUrl } from '../shared/scare-face';
 import { CaptureOverlay, SEAL_MS } from './CaptureOverlay';
 import { EmfMeter } from './EmfMeter';
 import { JarShelf } from './JarShelf';
-import { newCaptures } from './jars';
+import { caughtKinds, newCaptures } from './jars';
 
 export interface PhantomControllerProps {
   controller: TetherController;
@@ -134,12 +135,12 @@ export function PhantomController({ controller, state }: PhantomControllerProps)
 
   // Waves (haunting G3): each new wave slides a card in for 1.8 s with one buzz.
   const [waveCard, setWaveCard] = useState<{ key: number; wave: number } | null>(null);
-  const lastWave = useRef(sync.wave);
+  const lastWave = useRef(0);
   useEffect(() => {
-    const previous = lastWave.current;
-    lastWave.current = sync.wave;
-    if (sync.phase !== 'playing' || sync.wave <= previous || !WAVE_TITLES[sync.wave]) return;
-    setWaveCard({ key: performance.now(), wave: sync.wave });
+    const { last, show } = waveCardFor(lastWave.current, sync.phase, sync.wave);
+    lastWave.current = last;
+    if (show === null) return;
+    setWaveCard({ key: performance.now(), wave: show });
     controller.feedback.vibrate([120], 0.6);
   }, [controller, sync.phase, sync.wave]);
   useEffect(() => {
@@ -149,7 +150,7 @@ export function PhantomController({ controller, state }: PhantomControllerProps)
   }, [waveCard]);
 
   // Captures (haunting G1): every newly banished entity swirls into a jar here, one at a time.
-  const captured = capturedKinds(sync.captured);
+  const captured = caughtKinds(capturedKinds(sync.captured), sync.banished);
   const capturedKey = captured.join(',');
   const seenCaptures = useRef<EntityKind[]>(captured);
   const [captureQueue, setCaptureQueue] = useState<{ key: number; kind: EntityKind }[]>([]);

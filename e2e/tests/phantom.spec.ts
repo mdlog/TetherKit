@@ -62,6 +62,29 @@ test("a banished entity is caught in a jar on the phone", async ({
   })()`);
   expect(inside).toEqual([true, true]);
   await expect(phone.locator(".pc-capture")).toHaveCount(0, { timeout: 3_000 });
+
+  // The Matron fills a large jar (spec G3.2): replay a Wraith's capture and hers, and compare.
+  const replay = async (kind: string) => {
+    await phone.evaluate(`window.__phantomShowCapture('${kind}')`);
+    await expect(phone.locator(".pc-capture")).toBeVisible();
+    const sizes = await phone.evaluate(`(() => {
+      const box = document.querySelector('.pc-capture').getBoundingClientRect();
+      const jar = document.querySelector('.pc-capture__jar').getBoundingClientRect();
+      const label = document.querySelector('.pc-capture__label').getBoundingClientRect();
+      const fits = (r) => r.height > 0 && r.top >= box.top - 0.5 && r.bottom <= box.bottom + 0.5;
+      return { jar: jar.height, fits: fits(jar) && fits(label) };
+    })()`);
+    await expect(phone.locator(".pc-capture")).toHaveCount(0, { timeout: 3_000 });
+    return sizes as { jar: number; fits: boolean };
+  };
+  const wraith = await replay("wraith");
+  const matron = await replay("matron");
+  expect(matron.jar).toBeGreaterThanOrEqual(wraith.jar * 1.25);
+  expect(matron.fits).toBe(true);
+  for (const size of [{ width: 320, height: 568 }, { width: 640, height: 360 }]) {
+    await phone.setViewportSize(size);
+    expect((await replay("matron")).fits, `${size.width}×${size.height}`).toBe(true);
+  }
 });
 
 test("a jump scare never makes either page scroll, even on a landscape phone", async ({

@@ -21,7 +21,8 @@ export function CaptureOverlay({ kind, onDone }: { kind: EntityKind; onDone: () 
   }, [onDone]);
 
   return (
-    <div className="pc-capture" aria-hidden style={{ '--jar-color': KIND_COLORS[kind] } as CSSProperties}>
+    // The Matron fills a large jar (haunting G3.2).
+    <div className={`pc-capture ${kind === 'matron' ? 'pc-capture--large' : ''}`} aria-hidden style={{ '--jar-color': KIND_COLORS[kind] } as CSSProperties}>
       <svg className="pc-capture__jar" viewBox="0 0 12 16">
         <g className="pc-capture__ghost">
           <path d={GHOST_PATH} />

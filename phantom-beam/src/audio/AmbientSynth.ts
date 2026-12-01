@@ -6,6 +6,7 @@
  * and stingers (banish, scream, win, lose).
  */
 import type { GhostVoice } from '../host/game/voices';
+import { voiceShape, whisperHz } from './timbre';
 
 export interface AmbientState {
   playing: boolean;
@@ -203,16 +204,17 @@ export class AmbientSynth {
       const nodes = this.voices.get(v.id) ?? this.createVoice(ctx, v);
       const level = Math.pow(v.proximity, 1.6) * (v.id === handId ? HAND_DUCK : 1);
       // Whispers "breathe" and wander in pitch; growls pulse.
-      const breath = 0.55 + 0.45 * Math.sin(t * (nodes.kind === 'wraith' ? 2.1 : 5.5) + nodes.seed);
-      nodes.gain.gain.setTargetAtTime((nodes.kind === 'wraith' ? 0.32 : 0.26) * level * breath, t, 0.06);
+      const whisper = voiceShape(nodes.kind) === 'whisper';
+      const breath = 0.55 + 0.45 * Math.sin(t * (whisper ? 2.1 : 5.5) + nodes.seed);
+      nodes.gain.gain.setTargetAtTime((whisper ? 0.32 : 0.26) * level * breath, t, 0.06);
       nodes.panner.pan.setTargetAtTime(v.pan, t, 0.08);
-      if (nodes.kind === 'wraith') {
-        nodes.filter.frequency.setTargetAtTime(1500 + 700 * Math.sin(t * 5.3 + nodes.seed * 2) + v.banish * 2500, t, 0.05);
+      if (whisper) {
+        // The band wanders around its centre (±47%), so the whisper never sits still.
+        const centre = whisperHz(nodes.kind, 0);
+        nodes.filter.frequency.setTargetAtTime(whisperHz(nodes.kind, v.banish) + centre * 0.47 * Math.sin(t * 5.3 + nodes.seed * 2), t, 0.05);
       } else {
         nodes.filter.frequency.setTargetAtTime(260 + v.proximity * 500 + v.banish * 1800, t, 0.08);
-        // The Matron growls a fourth lower than a Mimic.
-        const [low, high] = nodes.kind === 'matron' ? [41.2, 61.7] : [55, 82.4];
-        nodes.oscs.forEach((osc, i) => osc.frequency.setTargetAtTime((i === 0 ? low : high) * (1 + v.banish * 2), t, 0.1));
+        nodes.oscs.forEach((osc, i) => osc.frequency.setTargetAtTime((i === 0 ? 55 : 82.4) * (1 + v.banish * 2), t, 0.1));
       }
     }
     for (const [id, nodes] of this.voices) {
@@ -239,7 +241,7 @@ export class AmbientSynth {
     breath.start(0, Math.random() * 1.5);
     sources.push(breath);
 
-    if (v.kind === 'wraith') {
+    if (voiceShape(v.kind) === 'whisper') {
       filter.type = 'bandpass';
       filter.Q.value = 7;
     } else {
