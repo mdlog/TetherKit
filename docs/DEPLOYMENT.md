@@ -119,4 +119,47 @@ Create one Pages project per app from the GitHub repo (Workers & Pages → Creat
 
 ## Optional: TURN
 
-Some corporate networks block UDP entirely. The relay fallback already covers them. If you also want P2P there, add a TURN server: `VITE_ICE_SERVERS=[{"urls":"stun:stun.l.google.com:19302"},{"urls":"turns:turn.example.com:443","username":"u","credential":"p"}]`. Remember that `VITE_*` values are public, so use short-lived TURN credentials.
+Phones on mobile data are often behind strict NATs where P2P fails. Some corporate networks block UDP entirely. The relay fallback covers both, but every frame then makes the round trip through the relay. A TURN server keeps those links P2P through a nearby relay hop.
+
+**Never put TURN credentials in `VITE_*`.** Every `VITE_*` value is compiled into the public bundle, and anyone can extract a static TURN password from it and spend your quota. `VITE_ICE_SERVERS` is for STUN only. Instead, the signaling relay holds the provider secret and mints short-lived credentials for each room. It sends them as `iceServers` with `room_created` (to the desktop) and `joined` (to the phone). The apps add them after the configured servers. A leaked credential expires with its TTL.
+
+Set these on the **relay** (in Railway: the relay service → Variables), not on the apps:
+
+| Variable | Provider | Meaning |
+| --- | --- | --- |
+| `TURN_PROVIDER` | both | `cloudflare` or `coturn`. Unset = no TURN (the default) |
+| `TURN_KEY_ID` | cloudflare | The TURN key's id |
+| `TURN_KEY_API_TOKEN` | cloudflare | The TURN key's API token (secret) |
+| `TURN_URLS` | coturn | Comma-separated `turn:`/`turns:` URLs, 1–10, with no credentials in them, e.g. `turn:turn.example.com:3478?transport=udp,turns:turn.example.com:5349` |
+| `TURN_SHARED_SECRET` | coturn | The `static-auth-secret` from `turnserver.conf` (secret) |
+| `TURN_TTL_SEC` | both | Credential lifetime in seconds, 60–86400, default 3600. Make it longer than your longest session |
+
+**Cloudflare Realtime TURN.**
+1. Create a TURN key in the Realtime section of the Cloudflare dashboard ([dashboard link](https://dash.cloudflare.com/?to=/:account/calls)), or through the API.
+2. Copy its id and API token into `TURN_KEY_ID` and `TURN_KEY_API_TOKEN`, and set `TURN_PROVIDER=cloudflare`.
+3. The relay calls `POST https://rtc.live.cloudflare.com/v1/turn/keys/<id>/credentials/generate-ice-servers` with `{"ttl": TURN_TTL_SEC}`. It drops the port-53 URLs, which time out in browsers ([Cloudflare: generate credentials](https://developers.cloudflare.com/realtime/turn/generate-credentials/)).
+
+Cloudflare's anycast network puts the TURN hop near each user, for example in Jakarta or Singapore for users in Indonesia.
+
+**coturn** (your own server):
+- Enable the TURN REST API scheme in `turnserver.conf` with `use-auth-secret` and `static-auth-secret=<secret>`.
+- Set `TURN_PROVIDER=coturn`, `TURN_URLS` and `TURN_SHARED_SECRET`.
+- The relay computes each credential locally, with no API call: `username = "<expiry>:<room>"` and `credential = base64(HMAC-SHA1(secret, username))`.
+
+**What the relay does with it:**
+- It mints one set per room when the desktop registers, and caches it until 5 minutes before it expires. A phone that joins gets the same set.
+- A call to Cloudflare gives up after 2 s.
+- On any failure it sends no `iceServers`, and pairing works exactly as without TURN.
+- Log lines name only the provider, a status code or an error kind, never a secret.
+
+**Check that it works:**
+1. The relay's startup line ends with `TURN: cloudflare, 3600 s credentials` (or `coturn`). `TURN: off` plus a `warning:` line means a variable is missing or wrong.
+2. Pair a phone on mobile data, then open **details** in the desktop HUD.
+   - **ICE servers** should read `… · N from the relay`.
+   - When the link actually goes through TURN, **Transport** reads `P2P · via TURN (relay, udp)`. A direct link reads `P2P · direct (srflx ↔ srflx, udp)`: TURN is only used when no direct path exists.
+   - If the link still falls back to `RELAY`, the **Hint** row says why.
+
+**Where the relay runs matters as much as TURN.** On a `RELAY` link, every frame goes phone → relay → desktop and back. HUD latency is half that round trip.
+- With the relay in US West, users in Indonesia cross the Pacific twice in each direction. We saw about 266 ms. No code change can bring that under 110 ms.
+- Railway offers US West, US East, EU West and Southeast Asia (Singapore) ([Railway: deployment regions](https://docs.railway.com/reference/deployment-regions)). A relay in Singapore helps users in Southeast Asia but adds latency for users in the US.
+- This project keeps the relay in US West, where judges are likely to be, and relies on TURN (whose hop is regional) for everyone else.

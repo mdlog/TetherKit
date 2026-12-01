@@ -84,17 +84,17 @@ Depends on `pairing-security`, which changes the same files. Order inside this s
     - _Requirements: 6.1, 6.2, 6.5_
 
 - [ ] 5. ICE servers and TURN
-  - [ ] 5.1 Rewrite `parseIceServers` as a total, validating parser, and finish P18. Update both `.env.example` files with placeholders only.
+  - [x] 5.1 Rewrite `parseIceServers` as a total, validating parser, and finish P18. Update both `.env.example` files with placeholders only.
     - _Requirements: 7.1, 7.2, 7.4, 11.1_
-  - [ ] 5.2 (D3) `signaling-relay/src/turn.ts`:
+  - [x] 5.2 (D3) `signaling-relay/src/turn.ts`:
     - the Cloudflare and coturn providers;
     - a per-room cache, a 2 s timeout, a port-53 filter;
     - secrets never logged.
     - Add tests with a mocked `fetch`.
     - _Requirements: 8.1, 8.3, 8.4_
-  - [ ] 5.3 (D3) Optional `iceServers` on `room_created` and `joined`, validated on the client and merged into each `RTCPeerConnection`.
+  - [x] 5.3 (D3) Optional `iceServers` on `room_created` and `joined`, validated on the client and merged into each `RTCPeerConnection`.
     - _Requirements: 8.2, 10.3_
-  - [ ] 5.4 `docs/DEPLOYMENT.md`: replace "Optional: TURN".
+  - [x] 5.4 `docs/DEPLOYMENT.md`: replace "Optional: TURN".
     - No credentials in `VITE_*`.
     - The variables for each provider, and how to check "via TURN" in Link details.
     - The relay region trade-off, with the Railway regions source.
