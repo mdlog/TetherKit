@@ -1,6 +1,7 @@
 import { DEFAULT_ICE_SERVERS, DEFAULT_P2P_TIMEOUT_MS, resolveSignalingUrl } from './config';
 import { FeedbackDispatcher } from './feedback/dispatcher';
 import { WakeLockManager } from './feedback/wake-lock';
+import { ActionQueue, type ActionOutcome, type QueuedAction } from './link/action-queue';
 import { decodeMessage, encodeMessage } from './protocol/codec';
 import {
   channelFor,
@@ -56,6 +57,26 @@ export interface ControllerState {
   primaryHeld: boolean;
   wakeLock: boolean;
   error: string | null;
+  /** True exactly while the host has acknowledged the current link (only then do actions go out at once). */
+  linked: boolean;
+  /** Actions made while linking that are waiting for the link. */
+  queuedActions: number;
+}
+
+/** What `sendAction` did with an action. */
+export type ActionResult =
+  | { status: 'sent' }
+  | { status: 'queued'; id: number }
+  | { status: 'rejected'; reason: 'queue-full' | 'not-connected' | 'not-linked' };
+
+/** What finally happened to a queued action, or why one was refused. */
+export interface ActionOutcomeEvent {
+  /** The queue id; absent for a refused action, which never got one. */
+  id?: number;
+  action: string;
+  outcome: ActionOutcome | 'rejected';
+  /** For `dropped`: `replaced`, `disconnected` or `fatal`; for `rejected`: the refusal reason. */
+  reason?: string;
 }
 
 export interface TetherControllerOptions {
@@ -68,6 +89,11 @@ export interface TetherControllerOptions {
   keepAliveMs?: number;
   pipeline?: PipelineOptions;
   trackpad?: TrackpadOptions;
+  /**
+   * Queue for actions made while linking (default: 8 actions, 6000 ms each). `false` refuses
+   * them instead, with the reason `not-linked`.
+   */
+  actionQueue?: false | { max?: number; ttlMs?: number };
 }
 
 export interface TouchBehavior {
@@ -80,6 +106,7 @@ export interface TouchBehavior {
 type ControllerEvents = {
   feedback: [FeedbackEvent];
   sync: [Record<string, unknown>];
+  action: [ActionOutcomeEvent];
 };
 
 /** sessionStorage key of the resume secret this phone got when it paired with a room. */
@@ -132,6 +159,8 @@ export class TetherController {
   /** Resume secrets by room code; also kept here in case sessionStorage is blocked. */
   private readonly resumeSecrets = new Map<string, string>();
   private running = false;
+  private readonly queue: ActionQueue | null;
+  private expiryTimer: ReturnType<typeof setTimeout> | null = null;
 
   private helloTimer: ReturnType<typeof setInterval> | null = null;
   private pumpTimer: ReturnType<typeof setInterval> | null = null;
@@ -155,6 +184,10 @@ export class TetherController {
       sendRateHz: options.sendRateHz ?? 60,
       keepAliveMs: options.keepAliveMs ?? 250,
     };
+    this.queue =
+      options.actionQueue === false
+        ? null
+        : new ActionQueue({ max: options.actionQueue?.max ?? 8, ttlMs: options.actionQueue?.ttlMs ?? 6000 });
     this.pipeline = new SensorPipeline(options.pipeline);
     this.trackpad = new TouchTrackpad(options.trackpad);
     this.store = new Store<ControllerState>({
@@ -168,6 +201,8 @@ export class TetherController {
       primaryHeld: false,
       wakeLock: false,
       error: null,
+      linked: false,
+      queuedActions: 0,
     });
     this.wakeLock.onChange((held) => {
       this.store.set({ wakeLock: held });
@@ -203,6 +238,14 @@ export class TetherController {
 
   onFeedback(handler: (event: FeedbackEvent) => void): () => void {
     return this.events.on('feedback', handler);
+  }
+
+  /**
+   * Fires once per queued action when it is sent, expires or is dropped, and for every refused
+   * action. Actions sent at once while linked fire nothing.
+   */
+  onActionOutcome(handler: (event: ActionOutcomeEvent) => void): () => void {
+    return this.events.on('action', handler);
   }
 
   /** Fires for every FeedbackEvent that carries `syncState`. */
@@ -312,10 +355,26 @@ export class TetherController {
     this.pump(true);
   }
 
-  sendAction(action: string, payload?: unknown): boolean {
-    return this.send(
-      payload === undefined ? { v: 1, type: 'action', action } : { v: 1, type: 'action', action, payload },
-    );
+  /**
+   * Sends a reliable action (NEXT, START, a mode switch…). While linked it goes out at once
+   * (`sent`). While linking it is queued and sent once, in order, when the link comes up
+   * (`queued`; follow it with `onActionOutcome`). It is refused when the queue is full, when
+   * the controller isn't running or has hit a fatal error, or while linking with
+   * `actionQueue: false`. `replace` swaps a queued action of the same name for this one, for
+   * values where only the latest matters (zoom).
+   */
+  sendAction(action: string, payload?: unknown, options?: { replace?: boolean }): ActionResult {
+    if (!this.running || this.fatal) return this.reject(action, 'not-connected');
+    if (this.acked && (!this.queue || this.queue.size === 0) && this.send(actionMessage(action, payload))) {
+      return { status: 'sent' };
+    }
+    if (!this.queue) return this.reject(action, 'not-linked');
+    const entry = this.queue.enqueue(action, payload, Date.now(), options);
+    if (!entry) return this.reject(action, 'queue-full');
+    if (entry.replaced) this.emitOutcome(entry.replaced, 'dropped', 'replaced');
+    this.queueChanged();
+    if (this.acked) this.flushQueue();
+    return { status: 'queued', id: entry.item.id };
   }
 
   connect(target: ControllerTarget): void {
@@ -338,6 +397,7 @@ export class TetherController {
 
   disconnect(): void {
     this.running = false;
+    this.dropQueue('disconnected');
     this.disconnectLinks();
     for (const timer of [this.pumpTimer, this.statusTimer]) if (timer) clearInterval(timer);
     this.pumpTimer = this.statusTimer = null;
@@ -449,6 +509,7 @@ export class TetherController {
         if (target?.kind === 'room' && FORGET_RESUME.has(message.code)) this.saveResume(target.roomId, null);
         if (fatal) {
           this.fatal = true;
+          this.dropQueue('fatal');
           this.dropRemote();
           this.signal?.close();
           this.signal = null;
@@ -517,7 +578,7 @@ export class TetherController {
     this.rtc?.close();
     this.rtc = null;
     this.relay = false;
-    this.acked = false;
+    this.unlink();
     this.stopHello();
     this.store.set({ transport: null });
   }
@@ -548,7 +609,7 @@ export class TetherController {
   // ---- link --------------------------------------------------------------
 
   private startHello(): void {
-    this.acked = false;
+    this.unlink();
     this.stopHello();
     const hello = (): void => {
       this.send(
@@ -568,6 +629,54 @@ export class TetherController {
     };
     hello();
     this.helloTimer = setInterval(hello, 1000);
+  }
+
+  /** The current link is no longer acknowledged. A link that was up goes back to linking (Req 2.2). */
+  private unlink(): void {
+    this.acked = false;
+    const { status, linked } = this.store.get();
+    if (linked) this.store.set({ linked: false, ...(status === 'connected' ? { status: 'negotiating' as const } : {}) });
+  }
+
+  // ---- action queue ------------------------------------------------------
+
+  private reject(action: string, reason: 'queue-full' | 'not-connected' | 'not-linked'): ActionResult {
+    this.events.emit('action', { action, outcome: 'rejected', reason });
+    return { status: 'rejected', reason };
+  }
+
+  private emitOutcome(item: QueuedAction, outcome: ActionOutcome, reason?: string): void {
+    this.events.emit('action', { id: item.id, action: item.action, outcome, ...(reason ? { reason } : {}) });
+  }
+
+  /** Sends what is queued, in order, while linked. Stops at a refused send and retries on the next pump. */
+  private flushQueue(): void {
+    if (!this.queue?.size || !this.acked) return;
+    const { sent, expired } = this.queue.drain(Date.now(), (item) => this.send(actionMessage(item.action, item.payload)));
+    for (const item of expired) this.emitOutcome(item, 'expired');
+    for (const item of sent) this.emitOutcome(item, 'sent');
+    if (sent.length || expired.length) this.queueChanged();
+  }
+
+  private dropQueue(reason: string): void {
+    if (!this.queue?.size) return;
+    for (const item of this.queue.clear()) this.emitOutcome(item, 'dropped', reason);
+    this.queueChanged();
+  }
+
+  /** Publishes the queue size and re-arms the single expiry timer. */
+  private queueChanged(): void {
+    if (this.expiryTimer) clearTimeout(this.expiryTimer);
+    this.expiryTimer = null;
+    const size = this.queue?.size ?? 0;
+    if (this.store.get().queuedActions !== size) this.store.set({ queuedActions: size });
+    const next = this.queue?.nextExpiry;
+    if (next == null) return;
+    this.expiryTimer = setTimeout(() => {
+      this.expiryTimer = null;
+      for (const item of this.queue?.expire(Date.now()) ?? []) this.emitOutcome(item, 'expired');
+      this.queueChanged();
+    }, Math.max(0, next - Date.now()));
   }
 
   private stopHello(): void {
@@ -599,9 +708,11 @@ export class TetherController {
         if (message.sessionId !== this.sessionId) return;
         this.acked = true;
         this.stopHello();
-        this.store.set({ status: 'connected', app: message.app, error: null });
+        this.store.set({ status: 'connected', app: message.app, error: null, linked: true });
         this.last.at = Number.NEGATIVE_INFINITY;
         this.refreshStatus();
+        // Queued taps go first, then the current pose and held state.
+        this.flushQueue();
         this.pump(true);
         break;
       case 'ping':
@@ -625,6 +736,7 @@ export class TetherController {
 
   private pump(force: boolean): void {
     if (!this.acked) return;
+    this.flushQueue();
     const pose = this.getPose();
     const held = this.effectiveHeld();
     const src = this.store.get().inputSource;
@@ -678,4 +790,8 @@ export class TetherController {
       this.sendStatus();
     }
   }
+}
+
+function actionMessage(action: string, payload: unknown): TetherMessage {
+  return payload === undefined ? { v: 1, type: 'action', action } : { v: 1, type: 'action', action, payload };
 }

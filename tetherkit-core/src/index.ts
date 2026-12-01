@@ -47,8 +47,11 @@ export { SignalingClient } from './transport/signaling-client';
 
 // Sessions
 export { TetherHost, type HostState, type HostStatus, type PairingRefusals, type TetherHostOptions } from './host';
+export { ActionQueue, type ActionOutcome, type QueuedAction } from './link/action-queue';
 export {
   TetherController,
+  type ActionOutcomeEvent,
+  type ActionResult,
   type ControllerState,
   type ControllerStatus,
   type ControllerTarget,

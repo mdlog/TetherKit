@@ -128,6 +128,8 @@ function Controller() {
 }
 ```
 
+`controller.sendAction()` returns what happened to the action: `sent`, `queued` (made while the phone is still linking; it goes out once, in order, when the link comes up, or expires after 6 s), or `rejected` with a reason. `controller.onActionOutcome()` reports the final outcome of each queued action. `ActionButton` and `LinkNotice` in `tetherkit-core/react` show this on the phone.
+
 Copy `tether-deck/` or `phantom-beam/` for a working starting point. Each one is a single Vite build in which `/` is the desktop host and `/control` is the phone.
 
 ## Privacy & security

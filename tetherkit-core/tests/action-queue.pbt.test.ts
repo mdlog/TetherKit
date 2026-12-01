@@ -198,10 +198,14 @@ class Clear implements fc.Command<Model, Real> {
   toString = () => 'clear';
 }
 
+const enqueue = fc.tuple(fc.constantFrom(...ACTIONS), fc.boolean()).map(([a, rep]) => new Enqueue(a, rep));
 const commands = fc.commands(
   [
-    fc.tuple(fc.constantFrom(...ACTIONS), fc.boolean()).map(([a, rep]) => new Enqueue(a, rep)),
-    fc.integer({ min: 0, max: 700 }).map((ms) => new Advance(ms)),
+    // Enqueues are weighted up so that a full queue is reached in most runs (non-vacuity).
+    enqueue,
+    enqueue,
+    enqueue,
+    fc.integer({ min: 0, max: 1500 }).map((ms) => new Advance(ms)), // up to 1.5 × TTL, so one step can expire
     fc.constant(new ExpiryTimer()),
     fc.array(fc.boolean(), { maxLength: 4 }).map((s) => new LinkUp(s)),
     fc.constant(new Clear()),
