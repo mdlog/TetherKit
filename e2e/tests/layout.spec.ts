@@ -1,5 +1,6 @@
 /**
- * Phone controller layout guard: tether-protocol Req 13, phantom-beam Req 10, tether-deck Req 6.
+ * Phone controller layout guard: tether-protocol Req 13, phantom-beam Req 10, tether-deck Req 6,
+ * and landscape (controller-reliability Req 4): every size in PHONE_SIZES and LANDSCAPE_SIZES.
  * Run with `pnpm test:layout` from the repo root.
  */
 import { mkdirSync } from 'node:fs';
@@ -28,7 +29,9 @@ function expectNoProblems(rows: LayoutRow[]): void {
   expect(failing, 'layout problems').toEqual([]);
 }
 
-test('phantom-beam controller: P2P lobby, P2P hunt, RELAY hunt', async ({ browser }) => {
+test('phantom-beam controller: P2P lobby, P2P hunt, RELAY hunt, result', async ({ browser }) => {
+  // The hunt runs its full 60 s so the result screen (PLAY AGAIN) is checked too.
+  test.setTimeout(240_000);
   const { phantom } = urls();
   const rows: LayoutRow[] = [];
   try {
@@ -57,6 +60,9 @@ test('phantom-beam controller: P2P lobby, P2P hunt, RELAY hunt', async ({ browse
     await expect(relayPhone.getByRole('button', { name: /^HOLD: UV SURGE/ })).toBeEnabled({ timeout: 15_000 });
     await expect(relayPhone.locator('.tk-statusbar .tk-badge')).toContainText('RELAY');
     rows.push(...(await sweep(relayPhone, 'phantom-beam · RELAY · hunt', ['HOLD: UV SURGE'], shot('phantom-beam-hunt'))));
+
+    await expect(relayPhone.getByRole('button', { name: /^PLAY AGAIN/ })).toBeVisible({ timeout: 90_000 });
+    rows.push(...(await sweep(relayPhone, 'phantom-beam · RELAY · result', ['PLAY AGAIN'], shot('phantom-beam-result'))));
   } finally {
     await attach(rows);
   }
@@ -81,7 +87,7 @@ test('phantom-beam controller: long badge label (RECONNECTING…)', async ({ bro
   expectNoProblems(rows);
 });
 
-test('tether-deck controller: P2P slides', async ({ browser }) => {
+test('tether-deck controller: P2P slides and inspector', async ({ browser }) => {
   const { deck } = urls();
   const host = await openHost(browser, `${deck}/`, 'tether-deck');
   const phone = await openPhone(browser);
@@ -89,7 +95,15 @@ test('tether-deck controller: P2P slides', async ({ browser }) => {
   await phone.getByRole('button', { name: 'Connect & Enable Sensors' }).click();
   await waitForHostLink(host.page, /P2P|RELAY/);
   await expect(phone.locator('.dc')).toBeVisible();
-  const rows = await sweep(phone, 'tether-deck · P2P · slides', ['NEXT', 'HOLD TO LASER'], shot('tether-deck'));
-  await attach(rows);
+  const rows: LayoutRow[] = [];
+  try {
+    rows.push(...(await sweep(phone, 'tether-deck · P2P · slides', ['NEXT', 'HOLD TO LASER'], shot('tether-deck'))));
+    await phone.setViewportSize({ width: 360, height: 640 });
+    await phone.getByRole('button', { name: '3D Inspector' }).click();
+    await expect(phone.getByRole('button', { name: '3D Inspector' })).toHaveAttribute('aria-pressed', 'true');
+    rows.push(...(await sweep(phone, 'tether-deck · P2P · inspector', ['HOLD TO ORBIT', 'ZOOM +'], shot('tether-deck-inspector'))));
+  } finally {
+    await attach(rows);
+  }
   expectNoProblems(rows);
 });

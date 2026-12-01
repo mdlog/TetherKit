@@ -627,6 +627,88 @@ body.is-controller {
   font-size: 1.6rem;
 }
 
+/* Phone held sideways (controller-reliability Req 4): the EMF reader, the stats and the pad on
+   the left, the UV button (or START / PLAY AGAIN) on the right, under the thumb. The gauge
+   gets a fixed height so it never spills over the stats. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .pc {
+    display: grid;
+    max-width: none;
+    grid-template-columns: minmax(0, 1fr) minmax(220px, 40%);
+    grid-template-rows: auto auto auto auto minmax(0, 1fr);
+    grid-template-areas:
+      'bar bar'
+      'banner banner'
+      'meter footer'
+      'stats footer'
+      'pad footer';
+  }
+  .pc > .tk-statusbar {
+    grid-area: bar;
+  }
+  .pc-banner {
+    grid-area: banner;
+  }
+  .emf {
+    grid-area: meter;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas:
+      'gauge leds'
+      'gauge readout';
+    column-gap: 0.75rem;
+    align-items: center;
+    margin: 0.4rem 0 0.4rem max(0.6rem, env(safe-area-inset-left));
+    padding: 0.4rem 0.6rem;
+  }
+  .emf__gauge {
+    grid-area: gauge;
+    width: auto;
+    height: 64px;
+    min-height: 0;
+    aspect-ratio: 200 / 120;
+  }
+  .emf__leds {
+    grid-area: leds;
+    margin-top: 0;
+  }
+  .emf__led {
+    height: 12px;
+  }
+  .emf__readout {
+    grid-area: readout;
+    margin-top: 0.2rem;
+  }
+  .emf__readout b {
+    font-size: 1.2rem;
+  }
+  .pc-stats {
+    grid-area: stats;
+    margin: 0 0 0 max(0.6rem, env(safe-area-inset-left));
+  }
+  .pc-stats span {
+    padding: 0.3rem;
+  }
+  .pc-pad,
+  .pc-spacer {
+    grid-area: pad;
+  }
+  .pc-pad {
+    min-height: 64px;
+    margin: 0.4rem 0 max(0.4rem, env(safe-area-inset-bottom)) max(0.6rem, env(safe-area-inset-left));
+  }
+  .pc-footer {
+    grid-area: footer;
+    grid-template-rows: minmax(0, 1fr);
+    align-items: center;
+    padding: 0.4rem max(0.6rem, env(safe-area-inset-right)) max(0.4rem, env(safe-area-inset-bottom)) 0.6rem;
+  }
+  .pc-uv {
+    min-height: 0;
+    height: 100%;
+  }
+}
+
 /* ================= v2: walking, scares, phone-as-light ================= */
 .pb-stat.is-walking {
   color: #c3a2ff;

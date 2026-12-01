@@ -14,3 +14,4 @@ export { LinkedBurst, type LinkedBurstProps } from './LinkedBurst';
 export { LinkedFlash, type LinkedFlashProps } from './LinkedFlash';
 export { LinkNotice, LINK_WAIT_ID, type LinkNoticeProps } from './LinkNotice';
 export { ActionButton, type ActionButtonProps } from './ActionButton';
+export { RotateHint, type RotateHintProps } from './RotateHint';

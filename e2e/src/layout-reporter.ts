@@ -1,5 +1,5 @@
 import type { FullResult, Reporter, TestCase, TestResult } from '@playwright/test/reporter';
-import { PHONE_SIZES, ROWS_ATTACHMENT, type LayoutRow } from './layout';
+import { ALL_SIZES, ROWS_ATTACHMENT, type LayoutRow } from './layout';
 
 /** Prints one compact table for all layout runs after the tests finish. */
 export default class LayoutReporter implements Reporter {
@@ -15,7 +15,7 @@ export default class LayoutReporter implements Reporter {
 
   onEnd(result: FullResult): void {
     if (this.rows.length === 0) return;
-    const sizes = PHONE_SIZES.map(([w, h]) => `${w}×${h}`);
+    const sizes = ALL_SIZES.map(([w, h]) => `${w}×${h}`);
     const runs = [...new Set(this.rows.map((r) => r.run))].sort();
     const runWidth = Math.max(...runs.map((r) => r.length), 3) + 2;
     const cellWidth = 9;

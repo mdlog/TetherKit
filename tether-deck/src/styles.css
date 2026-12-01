@@ -598,3 +598,70 @@ body.is-controller {
 .tk-connect__code {
   font-size: 1.6rem;
 }
+
+/* Phone held sideways (controller-reliability Req 4): notes and the pad on the left, the hold
+   button and the big actions on the right, under the thumb. Safe-area insets keep both
+   columns clear of a notch or the rounded corners. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .dc {
+    display: grid;
+    max-width: none;
+    min-height: 0;
+    grid-template-columns: minmax(0, 1fr) minmax(220px, 38%);
+    grid-template-rows: auto auto auto minmax(0, 1fr);
+    grid-template-areas:
+      'bar bar'
+      'banner banner'
+      'modes footer'
+      'main footer';
+  }
+  .dc > .tk-statusbar {
+    grid-area: bar;
+  }
+  .dc-banner {
+    grid-area: banner;
+  }
+  .dc-modes {
+    grid-area: modes;
+    margin: 0.4rem 0 0 max(0.6rem, env(safe-area-inset-left));
+  }
+  .dc-modes button {
+    padding: 0.45rem;
+  }
+  .dc-main {
+    grid-area: main;
+    gap: 0.4rem;
+    padding: 0.45rem 0 max(0.45rem, env(safe-area-inset-bottom)) max(0.6rem, env(safe-area-inset-left));
+  }
+  .dc-timer {
+    padding: 0.3rem 0.55rem;
+  }
+  .dc-timer__value {
+    font-size: 1rem;
+  }
+  .dc-notes {
+    min-height: 2.6em;
+    font-size: 0.9rem;
+    padding: 0.5rem 0.6rem;
+  }
+  .dc-pad,
+  .dc-pad--short {
+    min-height: 64px;
+  }
+  .dc-pad--short {
+    flex-basis: 72px;
+  }
+  .dc-footer {
+    grid-area: footer;
+    grid-template-rows: minmax(0, 1fr) auto;
+    gap: 0.45rem;
+    padding: 0.4rem max(0.6rem, env(safe-area-inset-right)) max(0.45rem, env(safe-area-inset-bottom)) 0.6rem;
+  }
+  .dc-footer .tk-hold {
+    min-height: 0;
+    height: 100%;
+  }
+  .dc-big {
+    padding: 0.8rem 0.5rem;
+  }
+}

@@ -1,0 +1,19 @@
+Phone layout check   ok = pass · P page scrolls · B status bar overflows · O button off-screen
+                     T badge cut off · M main action hidden · A no accessible name
+run                            320×568  360×640  375×667  390×844  412×915  430×932  640×360  844×390  932×430  
+phantom-beam · P2P · hunt      ok       ok       ok       ok       ok       ok       P        ok       ok       
+phantom-beam · P2P · lobby     ok       ok       ok       ok       ok       ok       ok       ok       ok       
+phantom-beam · RECONNECTING…   ok       ok       ok       ok       ok       ok       ok       ok       ok       
+phantom-beam · RELAY · hunt    ok       ok       ok       ok       ok       ok       P        ok       ok       
+phantom-beam · RELAY · result  ok       ok       ok       ok       ok       ok       ok       ok       ok       
+tether-deck · P2P · inspector  ok       ok       ok       ok       ok       ok       M        ok       ok       
+tether-deck · P2P · slides     ok       ok       ok       ok       ok       ok       PM       M        ok       
+
+First problem per failing cell:
+  tether-deck · P2P · slides @ 640×360: page is 640×380 in a 640×360 viewport
+  tether-deck · P2P · slides @ 844×390: "NEXT" is not fully visible (bottom 378 of 390)
+  tether-deck · P2P · inspector @ 640×360: "ZOOM +" is not fully visible (bottom 348 of 360)
+  phantom-beam · P2P · hunt @ 640×360: page is 640×367 in a 640×360 viewport
+  phantom-beam · RELAY · hunt @ 640×360: page is 640×367 in a 640×360 viewport
+
+FAIL: 58/63 cells ok, 66.9 s

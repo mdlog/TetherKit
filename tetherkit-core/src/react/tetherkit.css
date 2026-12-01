@@ -748,6 +748,47 @@
   animation: tk-spin 1s linear infinite;
 }
 
+/* ---------- phone: opt-in "turn upright" overlay (unused by the shipped apps) ---------- */
+.tk-rotate-hint {
+  display: none;
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  .tk-rotate-hint {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: 0.75rem;
+    padding: 1rem max(1rem, env(safe-area-inset-right)) 1rem max(1rem, env(safe-area-inset-left));
+    background: var(--tk-bg);
+    color: var(--tk-fg);
+    font: 700 1.05rem/1.3 var(--tk-font);
+    text-align: center;
+  }
+  .tk-rotate-hint p {
+    margin: 0;
+  }
+  .tk-rotate-hint__phone {
+    width: 56px;
+    height: 56px;
+    color: var(--tk-accent);
+    transform: rotate(90deg);
+    animation: tk-rotate-upright 1.6s ease-in-out infinite;
+  }
+}
+@keyframes tk-rotate-upright {
+  0%,
+  25% {
+    transform: rotate(90deg);
+  }
+  60%,
+  100% {
+    transform: rotate(0deg);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   /* No zoom/flash: the overlays just appear and disappear with the component. */
   .tk-linked,
@@ -764,6 +805,10 @@
   }
   .tk-awaiting-link__ring {
     animation: none;
+  }
+  .tk-rotate-hint__phone {
+    animation: none;
+    transform: none;
   }
   .tk-link-notice {
     transition: none;

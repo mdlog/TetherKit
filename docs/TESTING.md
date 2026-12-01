@@ -11,7 +11,7 @@ pnpm test           # 32 core tests (P1–P11 + host pairing states) + 84 relay 
 pnpm typecheck      # all 5 packages (core, relay, both apps, e2e)
 pnpm build          # production builds + core bundle budget (fails above 25 KB gzip)
 pnpm size           # core 13.2 KB gzip against the 25 KB budget
-pnpm test:layout    # Playwright: phone layout at six sizes (below)
+pnpm test:layout    # Playwright: phone layout at nine sizes, six upright and three sideways (below)
 pnpm test:pairing   # Playwright: single-use pairing end to end (below)
 ```
 
@@ -120,12 +120,14 @@ The host slerp went from τ ≈ 55 ms to ≈ 33 ms.
 
 ## Phone layout check (`pnpm test:layout`)
 
-Playwright (`e2e/`) starts the relay and both apps on free ports, pairs a mobile browser context with each desktop page, and measures the phone page at 320×568, 360×640, 375×667, 390×844, 412×915 and 430×932. It fails on page scrolling, a status bar wider than the screen, a status-bar button off-screen, a cut-off badge, a hidden main action or a button without an accessible name. phantom-beam runs in the lobby, in a hunt, over RELAY (P2P blocked) and with the RECONNECTING… badge; tether-deck runs on the slides screen.
+Playwright (`e2e/`) starts the relay and both apps on free ports, pairs a mobile browser context with each desktop page, and measures the phone page at 320×568, 360×640, 375×667, 390×844, 412×915 and 430×932, and sideways at 640×360, 844×390 and 932×430. It fails on page scrolling, a status bar wider than the screen, a status-bar button off-screen, a cut-off badge, a hidden main action or a button without an accessible name. phantom-beam runs in the lobby, in a hunt, over RELAY (P2P blocked), on the result screen after the 60 s hunt and with the RECONNECTING… badge; tether-deck runs on the slides screen and in the 3D inspector.
 
 | Run | Result |
 | --- | --- |
 | Before the fix (`a6b61c5`, revert of the outside quick fix) | 6/30 cells ok. Every phantom-beam cell failed; the page was 437–567 px wide ([`layout-guard-red.txt`](layout-guard-red.txt)) |
 | After the fix | 30/30 cells ok in 26.4 s ([`layout-guard-green.txt`](layout-guard-green.txt)) |
+| Sideways sizes, deck inspector and phantom result added, before the landscape CSS (controller-reliability) | 58/63 cells ok. The deck overlapped its notes and hid NEXT and ZOOM +; the phantom hunt scrolled at 640×360 ([`layout-landscape-red.txt`](layout-landscape-red.txt)) |
+| After the landscape layouts | 63/63 cells ok in 68.4 s; most of the time is the full 60 s hunt ([`layout-landscape-green.txt`](layout-landscape-green.txt)) |
 
 ## Manual device matrix (to do on real hardware before the deadline)
 

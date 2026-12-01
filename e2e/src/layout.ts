@@ -10,6 +10,15 @@ export const PHONE_SIZES = [
   [430, 932],
 ] as const;
 
+/** Phones held sideways (controller-reliability Req 4.2). */
+export const LANDSCAPE_SIZES = [
+  [640, 360],
+  [844, 390],
+  [932, 430],
+] as const;
+
+export const ALL_SIZES = [...PHONE_SIZES, ...LANDSCAPE_SIZES] as const;
+
 /**
  * Failure codes shown in the results table:
  * P page scrolls, B status bar overflows, O a status-bar button is off-screen,
@@ -105,7 +114,7 @@ export async function sweep(
   const rows: LayoutRow[] = [];
   // The 1.3 s "Linked" flash covers the whole screen; measure and photograph what stays.
   await page.locator('.tk-linked-flash').waitFor({ state: 'detached', timeout: 5_000 });
-  for (const [width, height] of PHONE_SIZES) {
+  for (const [width, height] of ALL_SIZES) {
     await page.setViewportSize({ width, height });
     // Let resize observers, media queries and short CSS transitions settle.
     await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));

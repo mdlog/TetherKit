@@ -1,0 +1,12 @@
+Phone layout check   ok = pass · P page scrolls · B status bar overflows · O button off-screen
+                     T badge cut off · M main action hidden · A no accessible name
+run                            320×568  360×640  375×667  390×844  412×915  430×932  640×360  844×390  932×430  
+phantom-beam · P2P · hunt      ok       ok       ok       ok       ok       ok       ok       ok       ok       
+phantom-beam · P2P · lobby     ok       ok       ok       ok       ok       ok       ok       ok       ok       
+phantom-beam · RECONNECTING…   ok       ok       ok       ok       ok       ok       ok       ok       ok       
+phantom-beam · RELAY · hunt    ok       ok       ok       ok       ok       ok       ok       ok       ok       
+phantom-beam · RELAY · result  ok       ok       ok       ok       ok       ok       ok       ok       ok       
+tether-deck · P2P · inspector  ok       ok       ok       ok       ok       ok       ok       ok       ok       
+tether-deck · P2P · slides     ok       ok       ok       ok       ok       ok       ok       ok       ok       
+
+PASS: 63/63 cells ok, 68.4 s

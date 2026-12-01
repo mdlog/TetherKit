@@ -175,7 +175,7 @@ The UI kit still adds `RotateHint` (Req 4.4): a full-screen "Turn your phone upr
 
 - `e2e/src/layout.ts` gains `LANDSCAPE_SIZES = [[640,360],[844,390],[932,430]]`. `sweep()` runs both lists with the same measurements, and the table gets three more columns.
 - Media queries follow the viewport aspect ratio, so resizing the `isMobile` context is enough for the CSS.
-- Whether Chromium's emulated `screen.orientation.angle` follows the resize is unknown. It is checked during implementation, but the math is covered by P2 and P17 either way.
+- Checked on 2026-12-01 (Chrome, `isMobile: true`, Playwright 1.65): resizing 360×640 to 844×390 changes `screen.orientation` from `portrait-primary`/0 to `landscape-primary`/90 and fires one `change` event, so the controller's watcher runs in the layout check. It always reports 90, never 270, so the aiming math is still covered by P2 and P17 rather than by e2e. *(Result added by Claude Code during implementation.)*
 
 ## 3. Fallback diagnostics
 
