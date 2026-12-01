@@ -1,0 +1,126 @@
+# Implementation Plan — controller-reliability
+
+Depends on `pairing-security`, which changes the same files. Order inside this spec: actions while linking (the P1 the user sees), orientation, diagnostics, then TURN and the latency numbers. Tasks marked **(owner)** need the repository owner.
+
+- [ ] 1. Protocol spec first
+  - [ ] 1.1 `.kiro/specs/tether-protocol/requirements.md`:
+    - Req 3: fallback diagnostics, the latency reset and stats, ICE config validation, and optional relay-issued `iceServers` (D3).
+    - Req 5: screen-angle remap, and a quiet recenter on rotation.
+    - Req 6: queued actions, the `linked` state, and the relinking status fix.
+    - Req 13: the landscape sizes.
+    - _Requirements: 10.1_
+  - [ ] 1.2 `.kiro/specs/tether-protocol/design.md`:
+    - the controller state machine (`linked`, `negotiating` during relinking);
+    - the signaling contract (optional `iceServers` on `room_created` and `joined`);
+    - the Correctness Properties rows P2 (extended), P16, P17 and P18;
+    - the Testing Strategy (`test:link` and landscape layout).
+    - _Requirements: 10.1, 11.1_
+  - [ ] 1.3 Let the spec-sync hook run, then reconcile and report `pnpm test:pbt` and `pnpm typecheck`.
+
+- [ ] 2. Actions while linking
+  - [ ] 2.1 `link/action-queue.ts` (pure): `enqueue` (with `replace`), `expire`, `drain`, `clear`, `nextExpiry`.
+    - _Requirements: 1.2–1.8_
+  - [ ] 2.2 `action-queue.pbt.test.ts`: P16 as a model-based `fc.commands` test with non-vacuity counters.
+    - _Requirements: 11.1, 11.2_
+  - [ ] 2.3 `TetherController`:
+    - `sendAction` returns an `ActionResult`;
+    - the queue, a single expiry timer, a flush on `ack` before `pump(true)`, and a clear on disconnect or fatal;
+    - the `onActionOutcome` event;
+    - the `actionQueue` option (`false` for refuse mode).
+    - _Requirements: 1_
+  - [ ] 2.4 `ControllerState.linked` and `queuedActions`, and `status: 'negotiating'` while relinking after an acknowledged link. Add unit tests for the gap.
+    - _Requirements: 2.1, 2.2_
+  - [ ] 2.5 UI kit:
+    - `LinkNotice` (a fixed toast, `role="status"`, cues through `FeedbackDispatcher`);
+    - `ActionButton` with the `tk-awaiting-link` style (dashed outline, an SVG ring that stops under reduced motion, `aria-describedby`).
+    - _Requirements: 2.3, 2.5, 2.6_
+  - [ ] 2.6 Both controllers:
+    - every discrete action goes through `ActionButton`, including the keyboard and swipe paths and the queue;
+    - the deck zoom uses `replace`;
+    - hold buttons are disabled until linked, with the sub-label "waiting for link";
+    - START HUNT is no longer disabled.
+    - _Requirements: 2.3, 2.4_
+
+- [ ] 3. Screen orientation
+  - [ ] 3.1 `sensors/screen-angle.ts`: `normalizeScreenAngle`, `readScreenAngle` (with the `window.orientation` fallback) and `watchScreenAngle`.
+    - _Requirements: 3.1, 3.2_
+  - [ ] 3.2 `orientationToPose(..., screenAngle)` with the screen-up and screen-right axes. Portrait output stays identical, so P1–P4 and P11 must still pass.
+    - _Requirements: 3.3_
+  - [ ] 3.3 `SensorPipeline.setScreenAngle()`: a quiet recenter and a filter reset. Wire it into the controller (`enableSensors` and `disconnect`).
+    - _Requirements: 3.4, 3.7_
+  - [ ] 3.4 Extend P2 to all four angles and to angle changes, and add P17 to `sensor-math.pbt.test.ts`.
+    - _Requirements: 3.5, 3.6, 11.1_
+  - [ ] 3.5 Landscape layouts:
+    - tether-deck, slides and inspector;
+    - phantom-beam, every phase;
+    - `@media (orientation: landscape) and (max-height: 500px)` and safe-area insets;
+    - `RotateHint` in the UI kit, opt-in and unused.
+    - _Requirements: 4.1, 4.3, 4.4_
+  - [ ] 3.6 Add `LANDSCAPE_SIZES` to `pnpm test:layout` and extend the table. Check whether emulated `screen.orientation` follows the resize, and note the result in the design. Get it green, then review the screenshots.
+    - _Requirements: 4.2, 12.2_
+  - [ ] 3.7 **(owner)** On a real phone: aim in all four orientations, rotate during a hunt, and recenter.
+
+- [ ] 4. Fallback diagnostics
+  - [ ] 4.1 `summarizeCandidate()` (pure, privacy-safe) and `diagnostics.pbt.test.ts` (P18, first half).
+    - _Requirements: 5.4, 11.1_
+  - [ ] 4.2 `RtcSession` instrumentation:
+    - the gathering state and time;
+    - local and remote counts (from trickled candidates and the SDP);
+    - `icecandidateerror` (code and URL only);
+    - `iceConnectionState`;
+    - `selectedPair()` through `getStats()`.
+    - _Requirements: 5.1, 5.3_
+  - [ ] 4.3 Host:
+    - `LinkRecord`, `HostState.link` and `linkHistory` (5);
+    - `decidedBy` and `afterMs`;
+    - the ICE server counts;
+    - the pair on P2P open.
+    - _Requirements: 5.2, 5.3, 5.5_
+  - [ ] 4.4 Latency samples (60), `latencyStats` (p50, p95, min, n), and a reset on transport change.
+    - _Requirements: 6.3, 6.4_
+  - [ ] 4.5 The `TelemetryHud` "Link details" panel, with the hint rules from the design and unit tests for each rule.
+    - _Requirements: 6.1, 6.2, 6.5_
+
+- [ ] 5. ICE servers and TURN
+  - [ ] 5.1 Rewrite `parseIceServers` as a total, validating parser, and finish P18. Update both `.env.example` files with placeholders only.
+    - _Requirements: 7.1, 7.2, 7.4, 11.1_
+  - [ ] 5.2 (D3) `signaling-relay/src/turn.ts`:
+    - the Cloudflare and coturn providers;
+    - a per-room cache, a 2 s timeout, a port-53 filter;
+    - secrets never logged.
+    - Add tests with a mocked `fetch`.
+    - _Requirements: 8.1, 8.3, 8.4_
+  - [ ] 5.3 (D3) Optional `iceServers` on `room_created` and `joined`, validated on the client and merged into each `RTCPeerConnection`.
+    - _Requirements: 8.2, 10.3_
+  - [ ] 5.4 `docs/DEPLOYMENT.md`: replace "Optional: TURN".
+    - No credentials in `VITE_*`.
+    - The variables for each provider, and how to check "via TURN" in Link details.
+    - The relay region trade-off, with the Railway regions source.
+    - _Requirements: 7.3, 8.5_
+  - [ ] 5.5 **(owner)** Create the TURN key (Cloudflare Realtime) or a coturn secret, and set the relay variables in Railway.
+    - _Requirements: 8.1_
+
+- [ ] 6. Acceptance
+  - [ ] 6.1 `e2e/tests/link.spec.ts` (`pnpm test:link`):
+    - NEXT during "Linking…" with P2P blocked arrives exactly once;
+    - the queued and sent notices;
+    - expiry with a short TTL;
+    - the HUD fallback reason.
+    - Add it to CI next to `test:layout` and `test:pairing`.
+    - _Requirements: 12.3_
+  - [ ] 6.2 Show the same flow with the Playwright MCP, and save the screenshots of the phone while linking, the host after the link, and the HUD details.
+    - _Requirements: 12.4_
+  - [ ] 6.3 `e2e/scripts/measure-latency.ts`.
+    - Measure the relay from Indonesia to US West against the production relay (two contexts on this machine, P2P blocked).
+    - Measure the one-machine lower bounds: local P2P and a local relay.
+    - _Requirements: 9.3, 12.5_
+  - [ ] 6.4 `docs/TESTING.md`:
+    - the latency table (path, PRD target, p50, p95, setup, date, method), with only measured cells filled in and the owner's rows left empty;
+    - the HUD measurement procedure;
+    - the cause stated for any missed target.
+    - _Requirements: 9.1–9.5_
+  - [ ] 6.5 `pnpm typecheck && pnpm test && pnpm build && pnpm size && pnpm test:layout && pnpm test:link` all green. Record the core and react sizes before and after.
+    - _Requirements: 10.4, 12.1, 12.2_
+  - [ ] 6.6 **(owner)** Fill in the real-device latency rows: P2P on the same Wi-Fi, and the relay over 4G/5G.
+    - _Requirements: 9.3_
+  - [ ] 6.7 Update `.kiro/steering/project-status.md`.
