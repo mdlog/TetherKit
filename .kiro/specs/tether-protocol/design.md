@@ -45,7 +45,9 @@ stateDiagram-v2
   waiting --> connected: emulator hello (EMULATOR)
 ```
 
-The Controller mirrors it: `connecting → negotiating → connected`, plus `reconnecting` (WS dropped, backoff 1→8 s), `host-left` and `error` (fatal codes `ROOM_NOT_FOUND`, `BAD_TOKEN`, `ROOM_FULL`, `REPLACED`, `ROOM_EXPIRED`).
+The Controller mirrors it: `connecting → negotiating → connected`, plus `reconnecting` (WS dropped, backoff 1→8 s), `host-left` and `error` (fatal codes `ROOM_NOT_FOUND`, `BAD_TOKEN`, `ROOM_FULL`, `REPLACED`, `ROOM_EXPIRED`, `ROOM_CLAIMED`, `UNPAIRED`).
+
+`ControllerState.linked` is true exactly while the current `hello` is acknowledged. When an acknowledged link loses its `ack` (the relay switch after a P2P failure), the Controller goes `connected → negotiating` until the next `ack`, so the badge says LINKING… instead of claiming a link. Reliable actions made while linking go into a bounded action queue (8, 6 s TTL) that is drained in order on `ack`, before the forced sensor pump; see `.kiro/specs/controller-reliability/design.md`.
 
 ### Active link selection (Host)
 
@@ -72,9 +74,11 @@ The Host tracks two sources, `remote` (P2P or relay) and `emulator`. A `hello` a
 ### Signaling contract (`transport/signal-types.ts`)
 
 Client → server: `register_host {app, resume?: {roomId, hostKey}}`, `join_room {roomId, token?, resume?}`, `reopen_pairing` (host only), `signal_offer|signal_answer|signal_ice {data}`, `use_relay {reason?}`, `relay_frame {ch, d}`, `ping`.
-Server → client: `room_created {roomId, hostKey, token?, app, resumed, ttlSec, pairing}`, `joined {roomId, app, resume?}`, `pairing_opened {roomId, token}`, `pairing_claimed`, `pairing_refused {reason: 'claimed' | 'bad_token' | 'retired_code'}`, `peer_ready`, `peer_left {role}`, forwarded signals, `use_relay`, `relay_frame`, `pong`, `error {code, message}`.
+Server → client: `room_created {roomId, hostKey, token?, app, resumed, ttlSec, pairing, iceServers?}`, `joined {roomId, app, resume?, iceServers?}`, `pairing_opened {roomId, token}`, `pairing_claimed`, `pairing_refused {reason: 'claimed' | 'bad_token' | 'retired_code'}`, `peer_ready`, `peer_left {role}`, forwarded signals, `use_relay`, `relay_frame`, `pong`, `error {code, message}`.
 
 Error codes add `ROOM_CLAIMED` (the room already has its phone) and `UNPAIRED` (the host paired a different phone). `ROOM_FULL` is no longer sent but stays in the union for old relays.
+
+`iceServers` is optional: a relay with a TURN provider sends short-lived TURN credentials there, and clients validate them with `parseIceServers` and add them to their configured servers. Old clients ignore it, and without it pairing works as before.
 
 Pairing is single-use: the first join of a pairing window claims the room and gets a resume secret; afterwards only that secret admits anyone. The full decision table, threat model and compatibility matrix are in `.kiro/specs/pairing-security/design.md`.
 
@@ -99,7 +103,7 @@ Pairing is single-use: the first join of a pairing window claims the room and ge
 | # | Property | Validates | Test file |
 | --- | --- | --- | --- |
 | P1 | **Angle wrapping bounds**: for any a, b in [0, 360), `wrapDeltaDegrees(a, b)` ∈ [−180, 180), `wrap(a, a) = 0`, `b + wrap(a, b) ≡ a (mod 360)`, and it stays finite for any input | 5.2 | sensor-math |
-| P2 | **Calibration identity**: after `calibrate(s)`, `process(s)` = (0, 0, 0). Recentering after arbitrary motion re-zeroes | 5.1 | sensor-math |
+| P2 | **Calibration identity**: after `calibrate(s)`, `process(s)` = (0, 0, 0) for every screen angle (0, 90, 180, 270). Recentering after arbitrary motion re-zeroes, and the first sample after a screen-angle change is (0, 0, 0) | 5.1, 5.8 | sensor-math |
 | P3 | **Normalized output clamp**: for any sample stream (NaN, ±∞, 1e308…), the gyro pipeline and touch trackpad outputs are finite and in [−1, 1] | 5.4 | sensor-math |
 | P4 | **No boundary jump**: a real rotation of δ ∈ [−20°, 20°] from any α₀ gives `nx = −δ/35` even when α wraps | 5.2 | sensor-math |
 | P5 | **Sensor frame round-trip**: `decode(encode(f))` keeps seq/source/held exact and nx/ny/roll within 5e-5. Frames are ≤ 80 chars | 6.1 | protocol |
@@ -113,8 +117,11 @@ Pairing is single-use: the first join of a pairing window claims the room and ge
 | P13 | **Resume secret binds to its device**: tokens, host keys, codes, revoked secrets, other rooms' secrets and random strings never admit to a claimed room | 1.3, 1.5 | `signaling-relay/tests/pairing.pbt.test.ts` |
 | P14 | **Reopen invalidates**: after `reopen_pairing` the old code gives `ROOM_NOT_FOUND`, the old token with the new code gives `BAD_TOKEN`, the revoked secret never admits, and the attached phone got `UNPAIRED` | 1.6, 1.7 | `signaling-relay/tests/pairing.pbt.test.ts` |
 | P15 | **Client IP**: for any client-controlled prefix followed by `n` proxy-appended addresses, `x-forwarded-for` with `n` hops derives the first appended address; `x-real-ip` and `fly-client-ip` derive their header whatever else is sent; `socket` always derives the socket address; the result is always a valid IP | 10.2 | `signaling-relay/tests/client-ip.pbt.test.ts` |
+| P16 | **Action queue**: for any sequence of enqueues, clock advances, link up with a flaky send, link down and clears: delivered actions keep their order, none is delivered twice or after its TTL, the queue never exceeds its bound, and every accepted action resolves exactly once (sent, expired or dropped) | 6.6 | `tetherkit-core/tests/action-queue.pbt.test.ts` |
+| P17 | **Orientation remap**: for each screen angle, turning by δ about the vertical gives `nx = −δ/35` and tilting the screen's top edge up by ε gives `ny = ε/35`; `normalizeScreenAngle` returns only 0, 90, 180 or 270 for any input | 5.7 | sensor-math |
+| P18 | **Diagnostics and ICE config**: `summarizeCandidate` never throws and its output never contains an IP address, port or `.local` name from its input; `parseIceServers` never throws and returns only well-formed servers | 3.6, 3.8 | `tetherkit-core/tests/diagnostics.pbt.test.ts` |
 
-P12–P15 were added on 2026-12-01 from the pairing-security spec. P1–P11 live in `tetherkit-core/tests`, P12–P15 in `signaling-relay/tests`.
+P12–P15 were added on 2026-12-01 from the pairing-security spec, and P16–P18 (with P2 extended) from the controller-reliability spec; both edits were made by Claude Code after the Kiro credits ran out, following the Kiro-written specs. P1–P11 and P16–P18 live in `tetherkit-core/tests`, P12–P15 in `signaling-relay/tests`.
 
 ## Error Handling
 
@@ -130,6 +137,7 @@ P12–P15 were added on 2026-12-01 from the pairing-security spec. P1–P11 live
 - **Relay suite** (`pnpm test`, `signaling-relay/tests`): P12–P14 as one model-based `fc.commands` test (≥ 200 runs, with counters that prove claims, refusals and reopens happened), P15, room-manager examples for each decision-table row, the rate limiter, config, and a socket-level test on a random port (origin check, frame cap, `/healthz`, claim → refuse → reopen, and 40 spoofed connections per client IP mode, where 31–40 get HTTP 429).
 - **Pairing end-to-end** (`pnpm test:pairing`, Playwright): a second phone with the same QR is refused and the host shows it, the first phone reloads and rejoins, and "Pair a different phone" unpairs it and makes the old QR useless.
 - **CI** (`.github/workflows/ci.yml`): install, typecheck, test, build, size, `test:layout`, `test:pairing` and the relay Docker build on every push to `main` and every pull request.
-- **Phone layout** (Req 13): `pnpm test:layout` (Playwright, `e2e/`) checks both controllers at six phone sizes for page overflow, status-bar overflow, buttons outside the viewport, a truncated badge, a hidden main action and missing accessible names. The `check-phone-layout` hook runs it when controller UI files are saved. Req 13 is UI only, so it has no protocol property.
+- **Link end-to-end** (`pnpm test:link`, Playwright): with P2P blocked, a NEXT tap made while the phone shows "Linking…" reaches tether-deck exactly once, the phone shows the queued and sent notices, a short TTL with a blocked relay shows "not sent", and the host's Link details show a fallback reason.
+- **Phone layout** (Req 13): `pnpm test:layout` (Playwright, `e2e/`) checks both controllers at six portrait and three landscape phone sizes for page overflow, status-bar overflow, buttons outside the viewport, a truncated badge, a hidden main action and missing accessible names. The `check-phone-layout` hook runs it when controller UI files are saved. Req 13 is UI only, so it has no protocol property.
 - **End-to-end** (manual or Playwright, documented in `docs/TESTING.md`): emulator path, real P2P between two browser contexts, forced ICE failure → relay in about 4.9 s, and the phantom-beam full hunt.
 - **Bundle budget**: `pnpm size`, where the core must stay below 25 KB gzip.

@@ -55,6 +55,10 @@
 3. IF the Controller never receives an offer within 5.5 s, THEN THE Controller SHALL request the relay itself.
 4. WHEN the transport changes, THE Host HUD SHALL show `P2P` (green), `RELAY` (yellow) or `EMULATOR` (blue).
 5. THE Relay SHALL reject `relay_frame` payloads larger than 4096 characters with `PAYLOAD_TOO_LARGE`.
+6. WHEN the Host's link falls back, THE Host SHALL record why: the reason, who decided (desktop, or phone through `use_relay`), the time from negotiation start, the ICE state, the local and remote candidate counts by type, up to 5 ICE errors, and the configured STUN/TURN counts. WHEN P2P succeeds, it SHALL record the selected candidate pair's types. The records SHALL contain no IP address, port, mDNS name, foundation or credential, and the last 5 are kept (`controller-reliability` Req 5).
+7. THE Host HUD SHALL offer "Link details" with that record, one hint line, and latency p50/p95/min over the last 60 samples. The smoothed latency and the samples SHALL reset when the transport changes (`controller-reliability` Req 6).
+8. `VITE_ICE_SERVERS` SHALL be validated by a parser that never throws and accepts only `stun:`/`turn:`/`turns:` URLs with string credentials of at most 512 characters; anything invalid falls back to the default list with one warning (`controller-reliability` Req 7).
+9. WHERE the Relay has a TURN provider configured, `room_created` and `joined` MAY carry `iceServers` with short-lived credentials, which the Host and Controller add to their configured servers. The field is optional; without it, pairing works as before (`controller-reliability` Req 8).
 
 ### Requirement 4 — Sensor permission flow (FR-CORE-04, FR-CORE-05)
 
@@ -79,6 +83,8 @@
 4. FOR ALL inputs (including NaN, ±Infinity and extreme values), outputs SHALL be finite and within [-1, 1].
 5. WHEN an app calls `recenter({ quiet: true })` right before holding the primary button, THE pose SHALL be zeroed without a haptic tick or `recenter` action (clutch-style grab).
 6. WHEN a new orientation event arrives in gyro mode, THE Controller SHALL send the frame immediately rather than on the next timer tick, while never exceeding the 60 Hz send rate for unforced frames.
+7. THE pipeline SHALL aim with the screen's top edge and measure roll against the screen's right edge for screen angles 0, 90, 180 and 270, read from `screen.orientation.angle` (or `window.orientation`, −90 → 270) and updated on `change` / `orientationchange`. Portrait output is unchanged.
+8. WHEN the screen angle changes, THE pipeline SHALL recenter quietly on the next sample (no haptic, no `recenter` action) and reset its filters, so rotating the phone never makes the aim jump (`controller-reliability` Req 3).
 
 ### Requirement 6 — Frame transport and ordering (NFR resilience)
 
@@ -89,6 +95,8 @@
 3. WHEN a Controller sends `hello`, THE Host SHALL reset the sequence guard, reply `ack`, and make that link active.
 4. THE decoder SHALL never throw. It SHALL reject messages longer than 4096 characters and clamp every numeric field into range.
 5. IF the active controller is silent for 6 s, THEN THE Host SHALL mark it inactive and fall back to any other live link.
+6. WHILE the Controller is linking (running, not fatal, and its current `hello` not yet acknowledged), `sendAction()` SHALL queue reliable actions (at most 8, each with a 6000 ms TTL, both configurable; `actionQueue: false` refuses instead) and report `queued`. WHEN `ack` arrives, expired actions SHALL be discarded and the rest sent in order, each at most once, before the next forced sensor pump. A full queue refuses new actions; it never evicts. Every queued action ends `sent`, `expired` or `dropped`, and the Controller emits an event for each (`controller-reliability` Req 1).
+7. `ControllerState.linked` SHALL be true exactly while the current link is acknowledged, and `queuedActions` SHALL count the queue. WHEN an acknowledged link stops being acknowledged (for example the relay switch after a P2P failure), `status` SHALL become `negotiating` until the next `ack` (`controller-reliability` Req 2).
 
 ### Requirement 7 — Wake Lock (FR-CORE-07)
 
@@ -162,4 +170,5 @@ Context: on 2026-12-01 a real 360–390 px phone showed the phantom-beam control
 3. EVERY icon-only button in the UI kit SHALL have an accessible name, and every toggle SHALL expose its state with `aria-pressed`.
 4. THE status bar SHALL draw its icons as SVG (no emoji), with one button size and one vertical alignment. Buttons SHALL be 44×44 px, and only below a 340 px viewport MAY they shrink to 40×40 px.
 5. THE haptic-test control SHALL show whether a vibration motor exists or only the audio fallback, through its icon, its colour and its accessible name.
-6. THE layout SHALL be checked by `pnpm test:layout` (Playwright, `e2e/`) at 320×568, 360×640, 375×667, 390×844, 412×915 and 430×932, and the `check-phone-layout` hook SHALL run that check when controller UI files are saved.
+6. THE layout SHALL be checked by `pnpm test:layout` (Playwright, `e2e/`) at 320×568, 360×640, 375×667, 390×844, 412×915 and 430×932, and in landscape at 640×360, 844×390 and 932×430, and the `check-phone-layout` hook SHALL run that check when controller UI files are saved.
+7. Both controllers SHALL have a landscape layout for phone-sized landscape viewports (height ≤ 500 px) that respects the left and right safe-area insets. The UI kit SHALL offer an opt-in "Turn your phone upright" overlay (`RotateHint`) for apps without one (`controller-reliability` Req 4).
