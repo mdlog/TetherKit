@@ -16,6 +16,12 @@ import { RoomManager, type Peer } from './room-manager';
 
 const SIGNALS_PER_MIN = 300; // SDP + ICE forwarding, per connection
 const MAX_SIGNAL_CHARS = 12 * 1024;
+const MAX_SECRET_CHARS = 128;
+
+/** A credential field: a non-empty string of at most 128 characters, else ignored. */
+function secretField(value: unknown): string | undefined {
+  return typeof value === 'string' && value.length > 0 && value.length <= MAX_SECRET_CHARS ? value : undefined;
+}
 
 export interface Relay {
   /** Starts listening (port 0 = a random free port) and the timers. Resolves to the bound port. */
@@ -138,20 +144,21 @@ export function createRelay(config: RelayConfig): Relay {
       case 'register_host': {
         if (!roomOpLimiter.hit(peer.ip)) return fail('RATE_LIMITED', 'Too many room requests. Wait a minute.');
         const app = typeof msg.app === 'string' && /^[\w.-]{1,64}$/.test(msg.app) ? msg.app : 'app';
-        const resume = msg.resume as { roomId?: unknown; token?: unknown } | undefined;
-        const validResume =
-          resume && isValidRoomCode(resume.roomId) && typeof resume.token === 'string'
-            ? { roomId: resume.roomId, token: resume.token }
-            : undefined;
+        const resume =
+          typeof msg.resume === 'object' && msg.resume !== null ? (msg.resume as Record<string, unknown>) : undefined;
+        const hostKey = secretField(resume?.hostKey);
+        const validResume = resume && isValidRoomCode(resume.roomId) && hostKey ? { roomId: resume.roomId, hostKey } : undefined;
         const result = rooms.registerHost(peer, app, validResume);
         if (!result.ok) return fail(result.code, result.message);
         peer.send({
           t: 'room_created',
           roomId: result.roomId,
-          token: result.token,
+          hostKey: result.hostKey,
+          ...(result.token ? { token: result.token } : {}),
           app: result.app,
           resumed: result.resumed,
           ttlSec: rooms.ttlSeconds,
+          pairing: result.pairing,
         });
         if (result.controllerPresent) rooms.announceReady(peer);
         return;
@@ -160,9 +167,23 @@ export function createRelay(config: RelayConfig): Relay {
       case 'join_room': {
         if (!roomOpLimiter.hit(peer.ip)) return fail('RATE_LIMITED', 'Too many room requests. Wait a minute.');
         if (!isValidRoomCode(msg.roomId)) return fail('ROOM_NOT_FOUND', 'Invalid room code.');
-        const token = typeof msg.token === 'string' ? msg.token : undefined;
-        const result = rooms.joinRoom(peer, msg.roomId, token);
+        const token = secretField(msg.token);
+        const resume = secretField(msg.resume);
+        // A token that is sent but malformed must not count as "no token" (that would claim by code).
+        const badToken = msg.token !== undefined && token === undefined;
+        const result = rooms.joinRoom(peer, msg.roomId, {
+          ...(token || badToken ? { token: token ?? '' } : {}),
+          ...(resume ? { resume } : {}),
+        });
         if (!result.ok) fail(result.code, result.message);
+        return;
+      }
+
+      case 'reopen_pairing': {
+        if (!roomOpLimiter.hit(peer.ip)) return fail('RATE_LIMITED', 'Too many room requests. Wait a minute.');
+        const result = rooms.reopenPairing(peer);
+        if (!result.ok) return fail(result.code, result.message);
+        peer.send({ t: 'pairing_opened', roomId: result.roomId, token: result.token });
         return;
       }
 
