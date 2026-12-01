@@ -19,7 +19,7 @@ export function TransportBadge({ transport, idleLabel = 'NO LINK' }: TransportBa
   return (
     <span className={`tk-badge tk-badge--${variant}`} title={transport ? `Transport: ${transport}` : undefined}>
       <span className="tk-badge__dot" aria-hidden />
-      {transport ? LABELS[transport] : idleLabel}
+      <span className="tk-badge__label">{transport ? LABELS[transport] : idleLabel}</span>
     </span>
   );
 }

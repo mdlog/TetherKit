@@ -11,6 +11,52 @@ export interface PhantomControllerProps {
   state: ControllerState;
 }
 
+const iconProps = {
+  viewBox: '0 0 24 24',
+  fill: 'none',
+  stroke: 'currentColor',
+  strokeWidth: 2,
+  strokeLinecap: 'round' as const,
+  strokeLinejoin: 'round' as const,
+  'aria-hidden': true,
+};
+
+function VibrateIcon() {
+  return (
+    <svg {...iconProps}>
+      <rect x="8" y="4" width="8" height="16" rx="1.5" />
+      <path d="M4 9v6M20 9v6M1.5 11v2M22.5 11v2" />
+    </svg>
+  );
+}
+
+function NoVibrateIcon() {
+  return (
+    <svg {...iconProps}>
+      <rect x="8" y="4" width="8" height="16" rx="1.5" />
+      <path d="M3 3l18 18" />
+    </svg>
+  );
+}
+
+function SoundIcon() {
+  return (
+    <svg {...iconProps}>
+      <path d="M4 9v6h4l5 4V5L8 9H4z" />
+      <path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12" />
+    </svg>
+  );
+}
+
+function MutedIcon() {
+  return (
+    <svg {...iconProps}>
+      <path d="M4 9v6h4l5 4V5L8 9H4z" />
+      <path d="M17 9l5 6M22 9l-5 6" />
+    </svg>
+  );
+}
+
 /** Phone UI styled as a tactical flashlight + EMF reader. */
 export function PhantomController({ controller, state }: PhantomControllerProps) {
   const sync = useSyncState(controller, initialPhantomSync);
@@ -135,17 +181,24 @@ export function PhantomController({ controller, state }: PhantomControllerProps)
           <img src={scareFaceUrl(phoneScare.kind)} alt="" />
         </div>
       )}
-      <ControllerStatusBar controller={controller} state={state} recenterLabel="Recenter beam">
+      <ControllerStatusBar controller={controller} state={state} recenterLabel="Recenter">
         <button
           type="button"
-          className={`pc-haptic ${controller.feedback.canVibrate ? 'has-motor' : 'audio-only'}`}
+          className={`pc-icon-btn pc-haptic ${controller.feedback.canVibrate ? 'has-motor' : 'audio-only'}`}
           onClick={() => controller.feedback.vibrate([45, 35, 90], 0.8)}
+          aria-label={controller.feedback.canVibrate ? 'Test the vibration motor' : 'No vibration motor: test the audio fallback'}
           title={controller.feedback.canVibrate ? 'Tap to test the hardware vibration motor' : 'No Vibration API: tap to test the audio and screen-pulse fallback'}
         >
-          {controller.feedback.canVibrate ? 'MOTOR · TEST' : 'NO MOTOR · AUDIO'}
+          {controller.feedback.canVibrate ? <VibrateIcon /> : <NoVibrateIcon />}
         </button>
-        <button type="button" className="tk-icon-btn" onClick={() => setMuted((m) => !m)} aria-label={muted ? 'Unmute' : 'Mute'}>
-          {muted ? '🔇' : '🔊'}
+        <button
+          type="button"
+          className={`pc-icon-btn ${muted ? 'is-muted' : ''}`}
+          onClick={() => setMuted((m) => !m)}
+          aria-label={muted ? 'Unmute' : 'Mute'}
+          aria-pressed={muted}
+        >
+          {muted ? <MutedIcon /> : <SoundIcon />}
         </button>
       </ControllerStatusBar>
       {!linked && (

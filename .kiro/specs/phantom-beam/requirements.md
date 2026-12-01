@@ -51,7 +51,7 @@
 #### Acceptance Criteria
 
 1. WHEN a revealed entity enters the exact 10° centre cone, THE System SHALL acquire a lock. WHEN that same entity remains within a wider 14° hold cone, THE System SHALL retain it so hand tremor does not flicker the lock; another entity SHALL NOT steal a retained lock.
-2. WHEN a lock is first acquired, THE phone SHALL issue a distinct `[35, 35, 95]` haptic pattern. If the browser has no Vibration API, `FeedbackDispatcher` SHALL substitute audio and edge glow. The phone SHALL expose a MOTOR · TEST or NO MOTOR · AUDIO button.
+2. WHEN a lock is first acquired, THE phone SHALL issue a distinct `[35, 35, 95]` haptic pattern. If the browser has no Vibration API, `FeedbackDispatcher` SHALL substitute audio and edge glow. The phone SHALL expose a haptic test button whose icon shows whether a vibration motor is available (vibrate icon) or not (crossed-out icon, audio fallback).
 3. WHILE the beam is locked on a revealed entity and UV Surge is held, THE entity's banish progress SHALL rise by 1 per 2.0 s, the entity SHALL freeze, and the phone SHALL issue a short progress pulse at 25, 50 and 75%.
 4. WHEN the lock or the button is released, progress SHALL decay slowly (0.35/s) instead of resetting.
 5. WHEN progress reaches 100 %, THE entity SHALL dissolve into a particle burst, the score SHALL grow by 100 + remaining seconds, and the phone SHALL get the `banish` cue and vibration.

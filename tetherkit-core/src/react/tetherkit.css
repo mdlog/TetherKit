@@ -93,6 +93,7 @@
   white-space: nowrap;
 }
 .tk-badge__dot {
+  flex: none;
   width: 0.45rem;
   height: 0.45rem;
   border-radius: 50%;
@@ -359,17 +360,62 @@
 
 .tk-statusbar {
   display: flex;
+  flex-wrap: nowrap;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.4rem;
+  min-width: 0;
   padding: 0.6rem 0.75rem;
   padding-top: max(0.6rem, env(safe-area-inset-top));
   font-family: var(--tk-font);
   color: var(--tk-fg);
   border-bottom: 1px solid var(--tk-border);
 }
+.tk-statusbar > * {
+  flex-shrink: 0;
+}
 .tk-statusbar__state {
+  flex-shrink: 100;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: 0.8rem;
   color: var(--tk-muted);
+}
+.tk-statusbar__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  min-height: 34px;
+  white-space: nowrap;
+}
+.tk-statusbar__btn svg {
+  width: 1rem;
+  height: 1rem;
+  flex: none;
+}
+/* Long idle labels ("RECONNECTING…") shrink with an ellipsis instead of pushing the buttons off-screen. */
+.tk-statusbar .tk-badge {
+  flex-shrink: 1;
+  min-width: 0;
+}
+.tk-badge__label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* Phones: the badge already shows the link state, and icons carry the buttons. */
+@media (max-width: 479px) {
+  .tk-statusbar__state {
+    display: none;
+  }
+  .tk-statusbar__btn--collapse {
+    padding-inline: 0.5rem;
+  }
+  .tk-statusbar__btn--collapse .tk-statusbar__label {
+    display: none;
+  }
 }
 .tk-statusbar__state--connected {
   color: var(--tk-ok);
@@ -379,7 +425,8 @@
   color: var(--tk-warn);
 }
 .tk-statusbar__spacer {
-  flex: 1;
+  flex: 1 1 0;
+  min-width: 0;
 }
 
 .tk-pad {
