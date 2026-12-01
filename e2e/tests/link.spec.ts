@@ -23,6 +23,24 @@ function hostSlide(host: Page) {
   return host.locator('.deck-toolbar__count');
 }
 
+/**
+ * Records every text the page's status regions show. "Sent 1 queued tap" is up for only 1.5 s, and on
+ * a slow CI runner the desktop checks before it take longer than that.
+ */
+const RECORD_NOTICES = `
+  window.__notices = new Set();
+  new MutationObserver(() => {
+    for (const el of document.querySelectorAll('[role="status"]')) {
+      const text = (el.textContent || '').trim();
+      if (text) window.__notices.add(text);
+    }
+  }).observe(document, { subtree: true, childList: true, characterData: true });
+`;
+
+function noticesShown(page: Page): Promise<string[]> {
+  return page.evaluate('[...window.__notices]') as Promise<string[]>;
+}
+
 test('a NEXT tap made while linking reaches the desktop exactly once, and the phone says so', async ({ browser }) => {
   test.setTimeout(process.env.CI ? 120_000 : 60_000);
   const deck = deckUrl();
@@ -30,6 +48,7 @@ test('a NEXT tap made while linking reaches the desktop exactly once, and the ph
   await expect(hostSlide(host.page)).toHaveText('1/5');
 
   const phone = await openPhone(browser, { blockP2P: true });
+  await phone.addInitScript({ content: RECORD_NOTICES });
   await phone.goto(joinUrl(deck, host.room));
   await phone.getByRole('button', { name: 'Connect & Enable Sensors' }).click();
 
@@ -56,7 +75,7 @@ test('a NEXT tap made while linking reaches the desktop exactly once, and the ph
   await expect(host.page.locator('.tk-hud__details')).toContainText(/RELAY: .+ \(decided by (desktop|phone)\)/, { timeout: 1000 });
   await host.page.screenshot({ path: `${SHOTS}link-host-details.png` });
   await expect(hostSlide(host.page)).toHaveText('2/5', { timeout: 10_000 });
-  await expect(phone.getByRole('status').filter({ hasText: 'Sent 1 queued tap' })).toBeVisible();
+  await expect.poll(async () => (await noticesShown(phone)).some((t) => t.includes('Sent 1 queued tap'))).toBe(true);
   await expect(nextButton).not.toHaveClass(/tk-awaiting-link/);
   await expect(phone.getByRole('button', { name: /^HOLD TO LASER/ })).toBeEnabled();
 
