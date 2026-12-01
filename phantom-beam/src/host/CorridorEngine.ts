@@ -230,7 +230,7 @@ export class CorridorEngine {
     this.raf = requestAnimationFrame(loop);
   }
 
-  /** Begin (or restart) a 60-second hunt. */
+  /** Begin (or restart) a 90-second hunt. */
   startHunt(): void {
     for (const view of this.ghostViews.values()) this.removeGhostView(view);
     this.ghostViews.clear();

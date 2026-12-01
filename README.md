@@ -9,12 +9,20 @@ TetherKit is a lean, MIT-licensed skeleton (`tetherkit-core`) plus two very diff
 | | App | What your phone becomes |
 | --- | --- | --- |
 | 🎤 | **[tether-deck](tether-deck/)** | A gyroscopic laser pointer, a presenter remote with notes and timer, and a wrist-controlled orbit tool for 3D models |
-| 👻 | **[phantom-beam](phantom-beam/)** | The flashlight and EMF meter in a 60-second haunted-corridor game. You walk deeper on your own while the meter clicks and buzzes faster and whispers come from the ghost's side. In a dark room, the phone screen itself blazes UV purple when you banish a ghost. Jump scares can be turned off |
+| 👻 | **[phantom-beam](phantom-beam/)** | The flashlight and EMF meter in a 90-second haunted-corridor game: three waves, six entities, and the Matron last. You walk deeper on your own while the meter clicks faster and whispers come from the ghost's side. Lock on and the whisper moves into your hand, from the phone's own speaker. Banish a ghost and it streams out of the desktop toward you and lands in a jar on your phone. Jump scares can be turned off |
 
 > **No phone handy?** Click **"Try Virtual Phone (Split-View)"** in either app. The real controller page opens beside the desktop view in an iframe, linked over `BroadcastChannel` with the same protocol. Every feature can be tested on one laptop.
 
 **Live demo:** [tether-deck](https://tetherkit.pages.dev) · [phantom-beam](https://phantom-beam.pages.dev) (no login needed)
 **Video:** `https://youtu.be/<id>`
+
+### One ghost, two screens
+
+| The Matron, last of three waves | A banished ghost streams toward you… | …and is caught in a jar on your phone |
+| --- | --- | --- |
+| ![The Matron in the flashlight beam on the desktop](docs/screenshots/phantom-hunt.png) | ![A banished entity's light streaming out of the corridor toward the player](docs/screenshots/phantom-stream.png) | ![The phone's EMF panel showing the entity sealed in a jar](docs/screenshots/phantom-capture-phone.png) |
+
+The entities are drawn with a shader: a domain-warped body, a frayed tail and a rim of light, and a burn line that eats them from the edges when they are banished. Candles gutter as they pass. On top sits a film look: bloom, grain, a vignette and a slight chromatic aberration that grows as sanity falls. No light on either screen flashes more than 3 times a second. A slow machine steps the film look and shadows down by itself (below 30 fps for 2 s); `?quality=high` or `?quality=low`, or the **FX** button, overrides it.
 
 ---
 
@@ -163,6 +171,7 @@ Details are in [docs/KIRO_WRITEUP.md](docs/KIRO_WRITEUP.md).
 **Work done outside Kiro.** The Kiroween Kiro credits ran out on 2026-12-01. The rest of the work was done in Claude Code, and the git history shows each commit:
 - the deployment (Railway relay, Cloudflare Pages);
 - the `pairing-security` and `controller-reliability` specs. Kiro wrote their requirements, designs and task lists; Claude Code then implemented the tasks and kept the protocol spec in sync.
+- the `phantom-haunting` upgrade of phantom-beam (the jar capture, the shader entities and film look, three waves and the Matron, the voice in the phone, adaptive quality). Its design and task list were written in Claude Code too, not Kiro, and both are headed "Written outside Kiro" in [`.kiro/specs/phantom-haunting/`](.kiro/specs/phantom-haunting/). The phantom-beam requirements it changed (90 s, 6 entities, the 3-flashes-a-second rule) are marked "changed outside Kiro".
 
 ## License
 

@@ -2,18 +2,20 @@
 
 Every result below names the command that reproduces it. Results that no repo command reproduces yet are in the last two sections, labelled **manual**.
 
-CI (`.github/workflows/ci.yml`) runs `pnpm install --frozen-lockfile`, `typecheck`, `test`, `build`, `size`, `test:layout`, `test:pairing` and the relay Docker build on every push to `main` and every pull request.
+CI (`.github/workflows/ci.yml`) runs `pnpm install --frozen-lockfile`, `typecheck`, `test`, `build`, `size`, `test:layout`, `test:pairing`, `test:link`, `test:phantom` and the relay Docker build on every push to `main` and every pull request.
 
 ## Automated
 
 ```bash
-pnpm test           # 126 core tests (P1–P11, P16–P18, host and controller link) + 103 relay tests (P12–P15, TURN, examples) + 3 deck tests (queued zoom) + 6 game-rule tests
+pnpm test           # 129 core tests (P1–P11, P16–P18, host and controller link, synth context) + 103 relay tests (P12–P15, TURN, examples) + 3 deck tests (queued zoom) + 38 phantom-beam tests (game rules, haunting)
 pnpm typecheck      # all 5 packages (core, relay, both apps, e2e)
 pnpm build          # production builds + core bundle budget (fails above 25 KB gzip)
 pnpm size           # core 16.3 KB gzip against the 25 KB budget
 pnpm test:layout    # Playwright: phone layout at nine sizes, six upright and three sideways (below)
 pnpm test:pairing   # Playwright: single-use pairing end to end (below)
 pnpm test:link      # Playwright: taps made while linking, delivered once or expired, and the HUD's Link details (below)
+pnpm test:phantom   # Playwright: phantom-beam's jar capture, scroll-free scares, the EMF panel at every size, the final wave (below)
+pnpm --filter e2e shots:phantom [--quality high|low]   # 9 review screenshots of a hunt (not a test; exits 1 on a render error)
 pnpm --filter e2e measure:latency …   # latency numbers for the table below (not a test)
 ```
 
@@ -27,6 +29,7 @@ pnpm --filter e2e measure:latency …   # latency numbers for the table below (n
 | `tetherkit-core/tests/feedback.pbt.test.ts` | P9 vibration sanitizer, P10 throttle interval + heartbeat |
 | `tetherkit-core/tests/host.test.ts` | The host's pairing states driven with a fake signaling socket: open, claimed, reopened, resumed with and without a saved token, and a relay from before single-use pairing (the QR still shows) |
 | `phantom-beam/tests/game.pbt.test.ts` | G1 EMF bounds + monotonicity, G3/G4 banish invariants and single ending under random play, G6 auto-walk, G7 precise 10° acquire / 14° hold lock cone |
+| `phantom-beam/tests/{haunting,geiger,quality}.test.ts` (phantom-haunting, written outside Kiro) | Captured kinds and the jar shelf, the capture path's endpoints and swirl, every flicker and the Geiger glow at most 3 flashes a second, candles, the three waves (deadlines, the 2.5 s lull, a clock jump starting two waves in one step), the Matron (4 s of UV, one blink at half progress, no early win), the hand voice (`handVoiceOf`, `parseHandVoice` over `fc.anything()`, `handVoiceGain`), and the adaptive quality governor |
 | `signaling-relay/tests/pairing.pbt.test.ts` | P12 single-use pairing, P13 a resume secret admits only its phone, P14 reopening invalidates the old code, token and secret. One model-based `fc.commands` test (300 runs of up to 40 joins, disconnects, host reloads and reopens) against the real `RoomManager` |
 | `signaling-relay/tests/client-ip.pbt.test.ts` | P15 the rate-limit address can't be forged: any header prefix, every client IP mode (1000 runs each) |
 | `signaling-relay/tests/room-manager.test.ts` | One example per row of the join decision table, host resume, the 30 s host grace, the 15 min expiry, signaling keepalives keeping a paired room alive through a 20-minute P2P talk, the retired-code cap, hashed secrets |
@@ -135,7 +138,7 @@ The host slerp went from τ ≈ 55 ms to ≈ 33 ms.
 
 ## Phone layout check (`pnpm test:layout`)
 
-Playwright (`e2e/`) starts the relay and both apps on free ports, pairs a mobile browser context with each desktop page, and measures the phone page at 320×568, 360×640, 375×667, 390×844, 412×915 and 430×932, and sideways at 640×360, 844×390 and 932×430. It fails on page scrolling, a status bar wider than the screen, a status-bar button off-screen, a cut-off badge, a hidden main action or a button without an accessible name. phantom-beam runs in the lobby, in a hunt, over RELAY (P2P blocked), on the result screen when the hunt ends and with the RECONNECTING… badge; tether-deck runs on the slides screen and in the 3D inspector. The hunt clock moves at most 0.1 s per rendered frame, so on a CI runner with software WebGL the 60 s hunt takes minutes: against the e2e stack (Vite dev builds) the test jumps the clock to the last 2 s through the dev-only engine hook; against production it waits.
+Playwright (`e2e/`) starts the relay and both apps on free ports, pairs a mobile browser context with each desktop page, and measures the phone page at 320×568, 360×640, 375×667, 390×844, 412×915 and 430×932, and sideways at 640×360, 844×390 and 932×430. It fails on page scrolling, a status bar wider than the screen, a status-bar button off-screen, a cut-off badge, a hidden main action or a button without an accessible name. phantom-beam runs in the lobby, in a hunt, over RELAY (P2P blocked), during a jar capture, on the result screen when the hunt ends and with the RECONNECTING… badge; tether-deck runs on the slides screen and in the 3D inspector. The hunt clock moves at most 0.1 s per rendered frame, so on a CI runner with software WebGL the 90 s hunt takes minutes: against the e2e stack (Vite dev builds) the test jumps the clock to the last 2 s through the dev-only engine hook; against production it waits.
 
 | Run | Result |
 | --- | --- |
@@ -144,6 +147,21 @@ Playwright (`e2e/`) starts the relay and both apps on free ports, pairs a mobile
 | Sideways sizes, deck inspector and phantom result added, before the landscape CSS (controller-reliability) | 58/63 cells ok. The deck overlapped its notes and hid NEXT and ZOOM +; the phantom hunt scrolled at 640×360 ([`layout-landscape-red.txt`](layout-landscape-red.txt)) |
 | After the landscape layouts | 63/63 cells ok in 68.4 s; most of the time is the full 60 s hunt ([`layout-landscape-green.txt`](layout-landscape-green.txt)) |
 | After the CI fix (hunt clock jump, 30 s for the inspector's first switch) | 63/63 cells ok in 43.0 s; on 2 CPUs (`CI=1 taskset -c 0,1 pnpm test:layout`), which reproduced CI's two timeouts before the fix, 63/63 in 162.4 s |
+| phantom-haunting (capture replay run added, 90 s hunt, wave cards) | 72/72 cells ok in 65.0 s; on 2 CPUs 72/72 in 200.1 s. One earlier 2-CPU run timed out opening the first host page (pairing code after 20 s while a second WebGL host page started beside it); the unchanged rerun passed |
+
+## phantom-beam end to end (`pnpm test:phantom`)
+
+Four Playwright tests against the local stack, one worker, each closing its pages when done (a WebGL page left rendering starves the next test on a 2-CPU runner):
+
+- a banished entity is caught in a jar on the phone: the PURIFIED jar fills, and the jar and its label fit inside the capture overlay;
+- a jump scare never makes either page scroll, even on a landscape phone (932×430, 12 samples on both pages);
+- the EMF panel and its readout stay whole at every phone size, beside the stats, in a hunt and on the result screen;
+- the final wave reaches the phone: at 59.5 s, "FINAL WAVE · THE MATRON" shows on both screens.
+
+| Run | Result |
+| --- | --- |
+| Local (`pnpm test:phantom`) | 4 passed in 47.5 s |
+| 2 CPUs (`CI=1 taskset -c 0,1 pnpm test:phantom`) | 4 passed in 1.7 min |
 
 ## Latency (controller-reliability Req 9)
 
@@ -185,6 +203,8 @@ It opens two connections and one room for about a minute. The spread is small (m
 | `tetherkit-core/react` (core + QR encoder, React external) | 79.7 KB min / 25.9 KB gzip | 95.1 KB min / 31.8 KB gzip | +5.9 KB gzip |
 
 The design estimated about 1.4 KB for the core. The measured 3.1 KB also includes the host's link record and the TURN merge. The core stays well under the 25 KB budget.
+
+phantom-haunting (written outside Kiro) adds only `TactileSynth.context` to the core: `tetherkit-core` stays at 51.4 KB min / 16.3 KB gzip, and `tetherkit-core/react` is 95.2 KB min / 31.8 KB gzip. The app grows: phantom-beam's desktop chunk (`HostApp`, three.js included) is 169.24 KB gzip, up from 159.08 KB before the upgrade (post-processing, the ghost shader, the Matron); the phone chunk (`ControllerApp`) is 8.87 KB gzip (`pnpm build`).
 
 ## Manual device matrix (to do on real hardware before the deadline)
 

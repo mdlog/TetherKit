@@ -10,7 +10,7 @@ Last updated: **2026-12-01 (WITA)**. Deadline: **Fri Dec 4, 2026, 2:00 PM PT = S
 | --- | --- |
 | Code: core, relay, tether-deck, phantom-beam | `main` at `7a275a1` and later. 122 unit/property tests (core 32, relay 84, game 6), two Playwright suites (`test:layout`, `test:pairing`), typecheck and builds green in CI (`.github/workflows/ci.yml`). Core 13.2 KB gzip |
 | Phone layout | **Done in Kiro, test-first** (plan step 1). `pnpm test:layout`: red 6/30 → green 30/30 (`docs/layout-guard-red.txt`, `-green.txt`). `check-phone-layout` hook. Design review in `docs/DESIGN_REVIEW.md` |
-| Specs | `pairing-security` **implemented and deployed** (tasks 1–10, 12, 13; 11.1–11.2 deferred). `controller-reliability` **implemented and deployed** (`main` fast-forwarded to `d0055e3` on 2026-12-01; owner tasks 3.7, 5.5 and 6.6 open). Not implemented: `tetherkit-mcp` (step 4), `tetherkit-starter` |
+| Specs | `pairing-security` **implemented and deployed** (tasks 1–10, 12, 13; 11.1–11.2 deferred). `controller-reliability` **implemented and deployed** (`main` fast-forwarded to `d0055e3` on 2026-12-01; owner tasks 3.7, 5.5 and 6.6 open). `phantom-haunting` (**written outside Kiro**: design, tasks and code in Claude Code) **implemented on branch `phantom-haunting`**, tasks 1–10; not merged or deployed yet; owner check open: the hand voice on a real phone. Not implemented: `tetherkit-mcp` (step 4), `tetherkit-starter` |
 | Playtester agent | **Done** (plan step 5). `.kiro/agents/playtester.json` (universal format, validated). `pnpm playtest <app>` runs it headless via Kiro CLI. Reports in `docs/playtests/`; comparison in `docs/KIRO_CLI_VS_IDE.md` |
 | Workspace MCP config | **Missing.** `.kiro/settings/mcp.json` (Playwright, later `tetherkit`) is blocked for the agent by a permission rule. The owner must add it |
 | Public GitHub repo | Done: https://github.com/mdlog/TetherKit (MIT detected, `/.kiro` visible) |
@@ -23,6 +23,14 @@ Last updated: **2026-12-01 (WITA)**. Deadline: **Fri Dec 4, 2026, 2:00 PM PT = S
 
 ## Session log (newest first)
 
+- **2026-12-01, outside Kiro (Claude Code), `phantom-haunting`:** the owner judged phantom-beam too simple, with no "wow", and chose option A, "one ghost, two screens". Claude Code wrote the design (`.kiro/specs/phantom-haunting/design.md`) and the 10-task plan (`tasks.md`), both headed "Written outside Kiro", and implemented them test-first on branch `phantom-haunting` (not merged, not deployed):
+  - the jar capture on the phone and the stream toward the player on the desktop;
+  - every light at most 3 flashes a second (the Geiger glow is steady above 3 clicks a second);
+  - the ghost shader with wisps, the film look with adaptive quality (`?quality=`, the **FX** button), candles that gutter;
+  - three waves in 90 s with 6 entities and the Matron; the locked voice in the phone's speaker (`TactileSynth.context` in core);
+  - a new e2e suite `pnpm test:phantom` (4 tests, in CI) and `pnpm --filter e2e shots:phantom` for review screenshots.
+  - Gate on the branch: core 129, relay 103, deck 3, phantom-beam 38 unit tests; layout 72/72 (2 CPUs: 200.1 s); `test:phantom` 4/4 (2 CPUs: 1.7 min); core 16.3 KB gzip; phantom-beam `HostApp` chunk 169.24 KB gzip (from 159.08).
+  - Requirements changed in `.kiro/specs/phantom-beam/requirements.md` (90 s, 6 entities, waves, the Matron, the flash rule) are marked "changed outside Kiro". Every decision taken during the build is listed in the branch's final report.
 - **2026-12-01, outside Kiro (Claude Code), `controller-reliability` deployed:** with the owner's go-ahead, `main` was fast-forwarded to `d0055e3` and pushed. Cloudflare Pages (both apps) and the Railway relay deployed; the live chunks carry the new UI text.
   - On production: `test:pairing` 1 passed, `test:link` 2 passed, and the relay latency row was measured (p50 216 ms, p95 220.9 ms; a miss against 110 ms, as expected).
   - CI failed on `test:layout`: two checks new on this branch timed out on the runner's software WebGL (the 60 s hunt clock runs slower than real time; the inspector's first switch builds its lighting environment before the mode syncs). Reproduced locally on 2 CPUs (`taskset -c 0,1`) and fixed in the test: the dev-build engine hook jumps to the hunt's last 2 s, and the inspector check waits up to 30 s.
@@ -75,6 +83,8 @@ Last updated: **2026-12-01 (WITA)**. Deadline: **Fri Dec 4, 2026, 2:00 PM PT = S
 | ~~P1~~ | ~~No relay tests, no CI~~ **Fixed**: 84 relay tests, `test:pairing`, CI on every push and PR. Some older browser results are still manual (`docs/TESTING.md`; tasks 11.1–11.2 deferred) | 2 |
 | P1 | Real-device testing incomplete (Android haptics, iPhone Safari, 4G/5G relay path). Screen orientation is now handled on the branch (P17, landscape layouts, 63/63 layout cells) | the user's own device tests |
 | P1 | Relay latency from Indonesia is 216 ms one way (p50; p95 220.9 ms, measured 2026-12-01) via Railway, against the PRD target of 110 ms. Physics, not code: see `docs/TESTING.md`, Latency. The branch adds relay-minted TURN, which the owner must switch on (task 5.5) | 5.5; record the video on P2P |
+| P2 | phantom-haunting: the hand voice (the locked entity's voice from the phone speaker, silent when the phone is muted) is checked only by unit tests and a scripted local run; it still needs a real phone (`docs/TESTING.md`, manual device matrix) | owner |
+| P2 | phantom-haunting: one 2-CPU `test:layout` run timed out opening the first host page (20 s for the pairing code while a second WebGL host page started beside it); the rerun passed 72/72. If CI shows it, widen `openHost`'s wait under `CI` | e2e |
 | P2 | Three r187 warns "PCFSoftShadowMap has been removed" (`phantom-beam/src/host/CorridorEngine.ts:102`), so soft shadows fall back to PCF. Found by the playtester | 8 |
 | ~~P1~~ | ~~A phone that gets `RATE_LIMITED` on `join_room` stays stuck~~ **Fixed on the branch** (task 2.7): it says so and retries after at least 5 s | 3 |
 | P2 | "Pair a different phone" fails silently when signaling is down. A `RATE_LIMITED` reply to `reopen_pairing` drops the host's signaling. The refusal count is lost on a host reload | `pairing-security` follow-up |

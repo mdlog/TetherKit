@@ -71,3 +71,17 @@ Adding auto-walk changed the closing speed between player and ghosts, so the sam
 ## MCP, Powers, custom agents, Kiro Crew
 
 Not used in this build.
+
+## Built outside Kiro
+
+My Kiroween Kiro credits ran out on 2026-12-01. Everything after that was done in Claude Code, and the git history shows each commit. The numbers in "At a glance" count Kiro's own sessions only.
+
+- **The deployment:** the relay on Railway and both apps on Cloudflare Pages.
+- **`pairing-security` and `controller-reliability`:** Kiro wrote the requirements, designs and task lists; Claude Code implemented the tasks and kept the protocol spec in sync.
+- **`phantom-haunting`, the upgrade that makes phantom-beam feel like a finished game.** Its design (`.kiro/specs/phantom-haunting/design.md`), task list (`tasks.md`) and code were all written in Claude Code, and both documents are headed "Written outside Kiro". It adds:
+  - a banished ghost streaming out of the desktop toward the player and landing in a jar on the phone;
+  - shader entities with wisps, candles that gutter as they pass, and a film look (bloom, grain, vignette, an aberration that grows as sanity falls) that steps down by itself on slow machines;
+  - every light on both screens held to at most 3 flashes a second;
+  - three waves in 90 s, six entities, and the Matron, who takes twice the UV and blinks once to the other side;
+  - the locked entity's voice moving into the phone's speaker.
+- **The phantom-beam spec it changed** (90 s, 6 entities, the waves and the Matron, the 3-flashes-a-second rule) carries "changed outside Kiro" notes next to each edited criterion in `.kiro/specs/phantom-beam/requirements.md`.

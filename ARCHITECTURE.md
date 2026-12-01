@@ -281,7 +281,7 @@ Runs on a `requestAnimationFrame` loop separate from the React re-render cycle t
 * UI designed in the style of **EMF Reader / Tactical Flashlight** hardware:
   - 5 EMF indicator LED segments (Green -> Yellow -> Orange -> Blinking Red) + a responsive SVG analog needle.
   - Large center button **HOLD: UV SURGE** with a circular ring progress indicator.
-  - **RECENTER FLASHLIGHT** calibration panel and a synced **PLAY AGAIN** button when the 60-second session ends.
+  - **RECENTER FLASHLIGHT** calibration panel and a synced **PLAY AGAIN** button when the 90-second session ends (60 s before the phantom-haunting upgrade, changed outside Kiro).
 
 ---
 

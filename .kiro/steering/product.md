@@ -5,7 +5,7 @@ TetherKit is an open-source (MIT), zero-install skeleton that turns any phone in
 ## What ships in this repo
 - `tetherkit-core`: the lean SDK. It covers pairing, transports, the sensor pipeline, feedback and a small React UI kit. It must stay app-agnostic and under 25 KB gzipped.
 - `tether-deck` (app 1): presenter remote, gyroscopic laser pointer and Three.js 3D inspector.
-- `phantom-beam` (app 2): a 60-second asymmetric horror game. The desktop shows a dark corridor, and the phone is the flashlight and EMF meter.
+- `phantom-beam` (app 2): a 90-second asymmetric horror game in three waves *(changed outside Kiro, 2026-12-01, by the phantom-haunting upgrade; before: 60 seconds)*. The desktop shows a dark corridor, and the phone is the flashlight and EMF meter.
 - `signaling-relay`: a WebSocket signaling server with relay fallback. Rooms live in memory and nothing goes to a database.
 
 ## Context: Kiroween 2026, Skeleton Crew category
@@ -22,6 +22,6 @@ TetherKit is an open-source (MIT), zero-install skeleton that turns any phone in
 
 ## Personas
 - Raka, a technical speaker: laser plus slides plus notes and a timer on the phone.
-- Dina, a casual player: scans the QR code and plays a 60-second scare with friends.
+- Dina, a casual player: scans the QR code and plays a 90-second scare with friends.
 - Budi, a web developer: forks `tetherkit-core` and builds a custom controller in about 10 minutes.
 - Judges: test in under 90 seconds on one screen.
