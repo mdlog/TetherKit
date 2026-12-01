@@ -5,5 +5,5 @@
     "types": ["node"],
     "jsx": "preserve"
   },
-  "include": ["src", "tests"]
+  "include": ["src", "tests", "scripts"]
 }
