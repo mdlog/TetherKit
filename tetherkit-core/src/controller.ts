@@ -82,11 +82,19 @@ type ControllerEvents = {
   sync: [Record<string, unknown>];
 };
 
+/** sessionStorage key of the resume secret this phone got when it paired with a room. */
+const RESUME_KEY_PREFIX = 'tetherkit:pair:';
+/** Errors after which this phone no longer owns the room, so its resume secret is useless. */
+const FORGET_RESUME: ReadonlySet<SignalErrorCode> = new Set(['UNPAIRED', 'ROOM_NOT_FOUND', 'ROOM_EXPIRED']);
+
 const FATAL_ERRORS: Partial<Record<SignalErrorCode, string>> = {
   ROOM_NOT_FOUND: 'Room not found or expired. Check the code on the desktop screen.',
   BAD_TOKEN: 'This QR link is no longer valid. Scan the code on the desktop again.',
   ROOM_FULL: 'Another phone is already connected to this room.',
-  REPLACED: 'This room was opened on another device.',
+  REPLACED: 'This controller was opened again in another tab.',
+  ROOM_CLAIMED:
+    "This desktop is already paired with another phone. To use this phone, choose 'Pair a different phone' on the desktop and scan the new code.",
+  UNPAIRED: 'The desktop paired a different phone. Scan the new code to reconnect this one.',
   ROOM_EXPIRED: 'The room expired after inactivity. Reload the desktop page.',
 };
 
@@ -121,6 +129,8 @@ export class TetherController {
   private emu: BroadcastLink | null = null;
   private acked = false;
   private fatal = false;
+  /** Resume secrets by room code; also kept here in case sessionStorage is blocked. */
+  private readonly resumeSecrets = new Map<string, string>();
   private running = false;
 
   private helloTimer: ReturnType<typeof setInterval> | null = null;
@@ -343,7 +353,14 @@ export class TetherController {
     const client = new SignalingClient(this.opts.signalingUrl, {
       onOpen: () => {
         this.reconnectDelay = 1000;
-        client.send({ t: 'join_room', roomId: target.roomId, ...(target.token ? { token: target.token } : {}) });
+        // The resume secret is what gets this phone back in; the QR token is harmless once consumed.
+        const resume = this.loadResume(target.roomId);
+        client.send({
+          t: 'join_room',
+          roomId: target.roomId,
+          ...(target.token ? { token: target.token } : {}),
+          ...(resume ? { resume } : {}),
+        });
       },
       onMessage: (message) => this.handleSignal(message),
       onClose: () => {
@@ -356,6 +373,28 @@ export class TetherController {
     });
     this.signal = client;
     client.connect();
+  }
+
+  private loadResume(roomId: string): string | null {
+    const known = this.resumeSecrets.get(roomId);
+    if (known) return known;
+    try {
+      return typeof sessionStorage === 'undefined' ? null : sessionStorage.getItem(RESUME_KEY_PREFIX + roomId);
+    } catch {
+      return null;
+    }
+  }
+
+  private saveResume(roomId: string, secret: string | null): void {
+    if (secret) this.resumeSecrets.set(roomId, secret);
+    else this.resumeSecrets.delete(roomId);
+    try {
+      if (typeof sessionStorage === 'undefined') return;
+      if (secret) sessionStorage.setItem(RESUME_KEY_PREFIX + roomId, secret);
+      else sessionStorage.removeItem(RESUME_KEY_PREFIX + roomId);
+    } catch {
+      /* storage blocked: the in-memory copy still covers reconnects */
+    }
   }
 
   private scheduleReconnect(): void {
@@ -372,6 +411,10 @@ export class TetherController {
   private handleSignal(message: ServerToClient): void {
     switch (message.t) {
       case 'joined':
+        // Sent only to the phone that just claimed the room; a base64url secret of at most 64 chars.
+        if (typeof message.resume === 'string' && /^[\w-]{1,64}$/.test(message.resume)) {
+          this.saveResume(message.roomId, message.resume);
+        }
         this.store.set({ app: message.app, status: this.acked ? 'connected' : 'negotiating', error: null });
         this.startRelayTimer();
         break;
@@ -402,6 +445,8 @@ export class TetherController {
         break;
       case 'error': {
         const fatal = FATAL_ERRORS[message.code];
+        const target = this.store.get().target;
+        if (target?.kind === 'room' && FORGET_RESUME.has(message.code)) this.saveResume(target.roomId, null);
         if (fatal) {
           this.fatal = true;
           this.dropRemote();
