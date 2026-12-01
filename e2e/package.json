@@ -1,0 +1,17 @@
+{
+  "name": "e2e",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "description": "End-to-end browser checks for TetherKit (Playwright). Starts the relay and both apps on free ports.",
+  "scripts": {
+    "test:layout": "playwright test tests/layout.spec.ts",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.1",
+    "@types/node": "^22.10.0",
+    "typescript": "~5.9.3"
+  }
+}

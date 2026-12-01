@@ -65,3 +65,9 @@
 1. WHEN either screen switches mode, THE other SHALL follow, and the connection SHALL stay up.
 2. THE Host SHALL show a HUD with transport, latency, sensor Hz, render FPS, input source and phone battery.
 3. THE app SHALL work fully with the Split-View Virtual Phone.
+
+### Requirement 6 — Phone controller fits small screens
+
+#### Acceptance Criteria
+
+1. WHILE the phone viewport is between 320 and 430 CSS px wide, THE presenter controller SHALL fit with no horizontal or vertical page scrolling, and NEXT and HOLD TO LASER SHALL be fully visible, including on a 360×640 screen. The shared status bar follows tether-protocol Requirement 13.

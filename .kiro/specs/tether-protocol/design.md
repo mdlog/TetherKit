@@ -65,6 +65,7 @@ The Host tracks two sources, `remote` (P2P or relay) and `emulator`. A `hello` a
 | `feedback/*` | `sanitizeVibrationPattern`, `TactileSynth`, `FeedbackDispatcher`, `WakeLockManager`, `FeedbackThrottle` |
 | `transport/*` | `SignalingClient`, `RtcSession`, `BroadcastLink`, relay wire types |
 | `react/LinkedBurst.tsx`, `react/LinkedFlash.tsx` | Link-confirmation moment on desktop and phone (Req 12). UI only: no protocol change |
+| `react/ControllerStatusBar.tsx` | Phone status bar: full status badge plus 44 px SVG icon buttons (haptic test, mute, gyro/touch, recenter), fits 320–430 px (Req 13). UI only: no protocol change |
 | `host.ts` | `TetherHost` (room, negotiation, fallback, emulator, latency/Hz metrics) |
 | `controller.ts` | `TetherController` (gesture-bound connect, 60 Hz pump, hello/ack, feedback) |
 
@@ -115,6 +116,7 @@ Server → client: `room_created`, `joined`, `peer_ready`, `peer_left {role}`, f
 
 ## Testing Strategy
 
-- **Property-based tests** (fast-check, ≥ 100 runs, 2000 for decoder and sanitizer): P1–P10. They run on every save of `tetherkit-core/src/{protocol,sensors,feedback}` through the `run-core-pbt-on-edit` hook.
+- **Property-based tests** (fast-check, ≥ 100 runs, 2000 for decoder and sanitizer): P1–P11. They run on every save of `tetherkit-core/src/{protocol,sensors,feedback}` through the `run-core-pbt-on-edit` hook.
+- **Phone layout** (Req 13): `pnpm test:layout` (Playwright, `e2e/`) checks both controllers at six phone sizes for page overflow, status-bar overflow, buttons outside the viewport, a truncated badge, a hidden main action and missing accessible names. The `check-phone-layout` hook runs it when controller UI files are saved. Req 13 is UI only, so it has no protocol property.
 - **End-to-end** (manual or Playwright, documented in `docs/TESTING.md`): emulator path, real P2P between two browser contexts, forced ICE failure → relay in about 4.9 s, and the phantom-beam full hunt.
 - **Bundle budget**: `pnpm size`, where the core must stay below 25 KB gzip.

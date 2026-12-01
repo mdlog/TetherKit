@@ -45,7 +45,8 @@
 }
 .tk-btn:focus-visible,
 .tk-hold:focus-visible,
-.tk-icon-btn:focus-visible {
+.tk-icon-btn:focus-visible,
+.tk-statusbar__btn:focus-visible {
   outline: 2px solid var(--tk-accent);
   outline-offset: 2px;
 }
@@ -107,6 +108,9 @@
 }
 .tk-badge--info {
   color: var(--tk-info);
+}
+.tk-badge--error {
+  color: var(--tk-error);
 }
 .tk-badge--idle {
   color: var(--tk-muted);
@@ -357,29 +361,99 @@
   color: var(--tk-fg);
 }
 
+/*
+ * Phone status bar: badge on the left, 44 px icon buttons on the right.
+ * Budget at 320 px (worst case RECONNECTING… + 4 buttons): see Req 13.
+ */
 .tk-statusbar {
+  --tk-sbtn: 44px;
+  --tk-sbtn-gap: 6px;
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  padding: 0.6rem 0.75rem;
-  padding-top: max(0.6rem, env(safe-area-inset-top));
+  gap: 8px;
+  padding: 6px max(10px, env(safe-area-inset-right)) 6px max(10px, env(safe-area-inset-left));
+  padding-top: max(6px, env(safe-area-inset-top));
   font-family: var(--tk-font);
   color: var(--tk-fg);
   border-bottom: 1px solid var(--tk-border);
 }
-.tk-statusbar__state {
-  font-size: 0.8rem;
+.tk-statusbar__link {
+  display: flex;
+  flex: none;
+}
+.tk-statusbar .tk-badge {
+  letter-spacing: 0.06em;
+  padding: 0.35rem 0.5rem;
+}
+.tk-statusbar__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--tk-sbtn-gap);
+  flex: none;
+  margin-left: auto;
+}
+.tk-statusbar__btn {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: var(--tk-sbtn);
+  height: var(--tk-sbtn);
+  padding: 0;
+  border-radius: 12px;
+  border: 1px solid var(--tk-border);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--tk-fg);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background 0.15s, border-color 0.15s, color 0.15s, transform 0.08s;
+}
+.tk-statusbar__btn svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.tk-statusbar__btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+.tk-statusbar__btn:active {
+  transform: scale(0.94);
+}
+.tk-statusbar__btn--toggle {
   color: var(--tk-muted);
 }
-.tk-statusbar__state--connected {
-  color: var(--tk-ok);
+.tk-statusbar__btn--toggle[aria-pressed='true'] {
+  color: var(--tk-accent);
+  border-color: color-mix(in srgb, var(--tk-accent) 55%, transparent);
+  background: color-mix(in srgb, var(--tk-accent) 14%, transparent);
 }
-.tk-statusbar__state--error,
-.tk-statusbar__state--host-left {
+.tk-statusbar__btn--motor {
+  color: var(--tk-accent);
+}
+.tk-statusbar__btn--audio {
   color: var(--tk-warn);
+  border-style: dashed;
 }
-.tk-statusbar__spacer {
-  flex: 1;
+.tk-statusbar__btn--mute[aria-pressed='true'] {
+  color: var(--tk-muted);
+}
+@media (max-width: 339.98px) {
+  .tk-statusbar {
+    --tk-sbtn: 40px;
+    --tk-sbtn-gap: 4px;
+    gap: 6px;
+    padding-left: max(8px, env(safe-area-inset-left));
+    padding-right: max(8px, env(safe-area-inset-right));
+  }
+  .tk-statusbar .tk-badge {
+    gap: 0.3rem;
+    padding: 0.3rem 0.4rem;
+    font-size: 0.66rem;
+    letter-spacing: 0.04em;
+  }
 }
 
 .tk-pad {

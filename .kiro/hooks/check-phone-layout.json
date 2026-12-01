@@ -1,0 +1,16 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Check phone controller layout",
+      "trigger": "PostFileSave",
+      "description": "Runs the Playwright phone layout check (6 phone sizes, both apps, P2P, RELAY and RECONNECTING… badges) whenever controller UI, the UI kit or an app stylesheet is saved. Fails if the page scrolls, the status bar overflows, a button leaves the screen or a main action is hidden (tether-protocol Req 13).",
+      "matcher": "(^|/)[^/]+/src/controller/.+$|(^|/)tetherkit-core/src/react/.+$|(^|/)[^/]+/src/styles\\.css$",
+      "action": {
+        "type": "command",
+        "command": "pnpm test:layout",
+        "timeout": 90
+      }
+    }
+  ]
+}

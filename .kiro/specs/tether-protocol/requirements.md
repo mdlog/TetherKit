@@ -143,3 +143,18 @@
 3. Both SHALL fire again after a reconnect, and SHALL drop their motion when the OS asks for reduced motion.
 4. Apps SHALL NOT send their own "connected" vibration as well (no double buzz).
 5. Requirement 12 is presentation only: it SHALL NOT add or change any TetherProtocol message.
+
+### Requirement 13 — Phone controller layout (UI kit)
+
+**User Story:** As a phone user with a small screen, I want every control within reach without scrolling, so that Recenter and the main action never fall off the screen.
+
+Context: on 2026-12-01 a real 360–390 px phone showed the phantom-beam controller's status bar needing about 406 px, which cut off Recenter.
+
+#### Acceptance Criteria
+
+1. WHILE the phone viewport is between 320 and 430 CSS px wide, THE `ControllerStatusBar` SHALL fit inside its own width with no overflow, even with its widest content: the RELAY badge or a long status label such as RECONNECTING…, the gyro/touch toggle, Recenter, and the optional haptic-test and mute controls.
+2. THE status badge SHALL be the single place that shows the link: the transport (P2P, RELAY, EMULATOR) once the phone is linked, and the link state (CONNECTING…, LINKING…, RECONNECTING…, DESKTOP AWAY, ERROR) before that. Its label SHALL be shown in full, never truncated.
+3. EVERY icon-only button in the UI kit SHALL have an accessible name, and every toggle SHALL expose its state with `aria-pressed`.
+4. THE status bar SHALL draw its icons as SVG (no emoji), with one button size and one vertical alignment. Buttons SHALL be 44×44 px, and only below a 340 px viewport MAY they shrink to 40×40 px.
+5. THE haptic-test control SHALL show whether a vibration motor exists or only the audio fallback, through its icon, its colour and its accessible name.
+6. THE layout SHALL be checked by `pnpm test:layout` (Playwright, `e2e/`) at 320×568, 360×640, 375×667, 390×844, 412×915 and 430×932, and the `check-phone-layout` hook SHALL run that check when controller UI files are saved.

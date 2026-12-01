@@ -1,0 +1,28 @@
+# pnpm test:layout — GREEN run (after the status-bar and phone layout fix)
+# Date: 2026-12-01 WITA. Code: a6b61c5 plus the fix in tetherkit-core/src/react (ControllerStatusBar, icons, tetherkit.css) and phantom-beam/src.
+# Same check as docs/layout-guard-red.txt, plus two haptic-label assertions (motor in Chrome, audio fallback with the Vibration API removed).
+# Repo paths are shortened to <repo>. Otherwise this is the unedited output.
+
+$ pnpm --filter e2e test:layout
+$ playwright test tests/layout.spec.ts
+
+Running 3 tests using 3 workers
+
+  ✓  2 tests/layout.spec.ts:66:1 › phantom-beam controller: long badge label (RECONNECTING…) (4.5s)
+  ✓  3 tests/layout.spec.ts:84:1 › tether-deck controller: P2P slides (6.2s)
+  ✓  1 tests/layout.spec.ts:31:1 › phantom-beam controller: P2P lobby, P2P hunt, RELAY hunt (24.8s)
+
+  3 passed (26.4s)
+
+Phone layout check   ok = pass · P page scrolls · B status bar overflows · O button off-screen
+                     T badge cut off · M main action hidden · A no accessible name
+run                           320×568  360×640  375×667  390×844  412×915  430×932  
+phantom-beam · P2P · hunt     ok       ok       ok       ok       ok       ok       
+phantom-beam · P2P · lobby    ok       ok       ok       ok       ok       ok       
+phantom-beam · RECONNECTING…  ok       ok       ok       ok       ok       ok       
+phantom-beam · RELAY · hunt   ok       ok       ok       ok       ok       ok       
+tether-deck · P2P · slides    ok       ok       ok       ok       ok       ok       
+
+PASS: 30/30 cells ok, 26.4 s
+wall=26.97s
+exit=0

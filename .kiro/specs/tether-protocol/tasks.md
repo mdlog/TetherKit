@@ -87,6 +87,14 @@
   - [x] `recenter({ quiet: true })` for clutch-style grabs
     - _Requirements: 5.5_
 
+- [ ] 9c. Phone controller layout, test-first (Requirement 13)
+  - [x] 9c.1 `e2e/` workspace package with `pnpm test:layout` (6 phone sizes, both apps, RELAY and RECONNECTING… badges); red run saved to `docs/layout-guard-red.txt`
+    - _Requirements: 13.1, 13.2, 13.3, 13.6_
+  - [x] 9c.2 `ControllerStatusBar`: SVG icon buttons, full-width badge, built-in haptic-test and mute controls, `aria-pressed` toggles; green run saved to `docs/layout-guard-green.txt`
+    - _Requirements: 13.1–13.5_
+  - [ ] 9c.3 `check-phone-layout` command hook and Playwright MCP in `.kiro/settings/mcp.json`
+    - _Requirements: 13.6_
+
 - [ ] 10. Post-hackathon
   - [ ] 10.1 Optional TURN credentials endpoint for enterprise networks
   - [ ] 10.2 Multi-controller rooms (out of MVP scope, PRD §5.2)

@@ -1,0 +1,139 @@
+# pnpm test:layout — RED run (evidence that the check catches the real bug)
+# Date: 2026-12-01 11:30 WITA. Code: a6b61c5 (revert of d8a8072, the outside quick fix), plus the new e2e/ check.
+# Repo paths are shortened to <repo>. Otherwise this is the unedited output.
+
+$ pnpm --filter e2e test:layout
+$ playwright test tests/layout.spec.ts
+
+Running 3 tests using 3 workers
+
+  ✘  2 tests/layout.spec.ts:64:1 › phantom-beam controller: long badge label (RECONNECTING…) (4.3s)
+  ✓  3 tests/layout.spec.ts:77:1 › tether-deck controller: P2P slides (4.8s)
+  ✘  1 tests/layout.spec.ts:31:1 › phantom-beam controller: P2P lobby, P2P hunt, RELAY hunt (27.1s)
+
+
+  1) tests/layout.spec.ts:31:1 › phantom-beam controller: P2P lobby, P2P hunt, RELAY hunt ──────────
+
+    Error: layout problems
+
+    expect(received).toEqual(expected) // deep equality
+
+    - Expected  -  1
+    + Received  + 20
+
+    - Array []
+    + Array [
+    +   "phantom-beam · P2P · lobby @ 320×568: PBOM (page is 437×776 in a 320×568 viewport)",
+    +   "phantom-beam · P2P · lobby @ 360×640: PBO (page is 437×777 in a 360×640 viewport)",
+    +   "phantom-beam · P2P · lobby @ 375×667: PBO (page is 438×778 in a 375×667 viewport)",
+    +   "phantom-beam · P2P · lobby @ 390×844: PBO (page is 437×946 in a 390×844 viewport)",
+    +   "phantom-beam · P2P · lobby @ 412×915: PBO (page is 437×971 in a 412×915 viewport)",
+    +   "phantom-beam · P2P · lobby @ 430×932: PBO (page is 437×948 in a 430×932 viewport)",
+    +   "phantom-beam · P2P · hunt @ 320×568: PBOM (page is 437×776 in a 320×568 viewport)",
+    +   "phantom-beam · P2P · hunt @ 360×640: PBOM (page is 437×777 in a 360×640 viewport)",
+    +   "phantom-beam · P2P · hunt @ 375×667: PBOM (page is 438×778 in a 375×667 viewport)",
+    +   "phantom-beam · P2P · hunt @ 390×844: PBO (page is 437×946 in a 390×844 viewport)",
+    +   "phantom-beam · P2P · hunt @ 412×915: PBO (page is 437×971 in a 412×915 viewport)",
+    +   "phantom-beam · P2P · hunt @ 430×932: PBO (page is 437×948 in a 430×932 viewport)",
+    +   "phantom-beam · RELAY · hunt @ 320×568: PBOM (page is 452×803 in a 320×568 viewport)",
+    +   "phantom-beam · RELAY · hunt @ 360×640: PBOM (page is 453×804 in a 360×640 viewport)",
+    +   "phantom-beam · RELAY · hunt @ 375×667: PBOM (page is 452×804 in a 375×667 viewport)",
+    +   "phantom-beam · RELAY · hunt @ 390×844: PBO (page is 453×979 in a 390×844 viewport)",
+    +   "phantom-beam · RELAY · hunt @ 412×915: PBO (page is 452×1004 in a 412×915 viewport)",
+    +   "phantom-beam · RELAY · hunt @ 430×932: PBO (page is 453×980 in a 430×932 viewport)",
+    + ]
+
+      26 | function expectNoProblems(rows: LayoutRow[]): void {
+      27 |   const failing = rows.filter((r) => r.fails.length > 0).map((r) => `${r.run} @ ${r.size}: ${r.fails.join('')} (${r.details[0]})`);
+    > 28 |   expect(failing, 'layout problems').toEqual([]);
+         |                                      ^
+      29 | }
+      30 |
+      31 | test('phantom-beam controller: P2P lobby, P2P hunt, RELAY hunt', async ({ browser }) => {
+        at expectNoProblems (<repo>/e2e/tests/layout.spec.ts:28:38)
+        at <repo>/e2e/tests/layout.spec.ts:61:3
+
+    Error Context: test-results/layout-phantom-beam-controller-P2P-lobby-P2P-hunt-RELAY-hunt/error-context.md
+
+  2) tests/layout.spec.ts:64:1 › phantom-beam controller: long badge label (RECONNECTING…) ─────────
+
+    Error: layout problems
+
+    expect(received).toEqual(expected) // deep equality
+
+    - Expected  - 1
+    + Received  + 8
+
+    - Array []
+    + Array [
+    +   "phantom-beam · RECONNECTING… @ 320×568: PBOM (page is 567×1007 in a 320×568 viewport)",
+    +   "phantom-beam · RECONNECTING… @ 360×640: PBO (page is 567×1008 in a 360×640 viewport)",
+    +   "phantom-beam · RECONNECTING… @ 375×667: PBO (page is 568×1009 in a 375×667 viewport)",
+    +   "phantom-beam · RECONNECTING… @ 390×844: PBO (page is 567×1228 in a 390×844 viewport)",
+    +   "phantom-beam · RECONNECTING… @ 412×915: PBO (page is 567×1260 in a 412×915 viewport)",
+    +   "phantom-beam · RECONNECTING… @ 430×932: PBO (page is 567×1229 in a 430×932 viewport)",
+    + ]
+
+      26 | function expectNoProblems(rows: LayoutRow[]): void {
+      27 |   const failing = rows.filter((r) => r.fails.length > 0).map((r) => `${r.run} @ ${r.size}: ${r.fails.join('')} (${r.details[0]})`);
+    > 28 |   expect(failing, 'layout problems').toEqual([]);
+         |                                      ^
+      29 | }
+      30 |
+      31 | test('phantom-beam controller: P2P lobby, P2P hunt, RELAY hunt', async ({ browser }) => {
+        at expectNoProblems (<repo>/e2e/tests/layout.spec.ts:28:38)
+        at <repo>/e2e/tests/layout.spec.ts:74:3
+
+    Error Context: test-results/layout-phantom-beam-contro-ffc99--badge-label-RECONNECTING…-/error-context.md
+
+  2 failed
+    tests/layout.spec.ts:31:1 › phantom-beam controller: P2P lobby, P2P hunt, RELAY hunt ───────────
+    tests/layout.spec.ts:64:1 › phantom-beam controller: long badge label (RECONNECTING…) ──────────
+  1 passed (28.8s)
+
+Phone layout check   ok = pass · P page scrolls · B status bar overflows · O button off-screen
+                     T badge cut off · M main action hidden · A no accessible name
+run                           320×568  360×640  375×667  390×844  412×915  430×932  
+phantom-beam · P2P · hunt     PBOM     PBOM     PBOM     PBO      PBO      PBO      
+phantom-beam · P2P · lobby    PBOM     PBO      PBO      PBO      PBO      PBO      
+phantom-beam · RECONNECTING…  PBOM     PBO      PBO      PBO      PBO      PBO      
+phantom-beam · RELAY · hunt   PBOM     PBOM     PBOM     PBO      PBO      PBO      
+tether-deck · P2P · slides    ok       ok       ok       ok       ok       ok       
+
+First problem per failing cell:
+  phantom-beam · RECONNECTING… @ 320×568: page is 567×1007 in a 320×568 viewport
+  phantom-beam · RECONNECTING… @ 360×640: page is 567×1008 in a 360×640 viewport
+  phantom-beam · RECONNECTING… @ 375×667: page is 568×1009 in a 375×667 viewport
+  phantom-beam · RECONNECTING… @ 390×844: page is 567×1228 in a 390×844 viewport
+  phantom-beam · RECONNECTING… @ 412×915: page is 567×1260 in a 412×915 viewport
+  phantom-beam · RECONNECTING… @ 430×932: page is 567×1229 in a 430×932 viewport
+  phantom-beam · P2P · lobby @ 320×568: page is 437×776 in a 320×568 viewport
+  phantom-beam · P2P · lobby @ 360×640: page is 437×777 in a 360×640 viewport
+  phantom-beam · P2P · lobby @ 375×667: page is 438×778 in a 375×667 viewport
+  phantom-beam · P2P · lobby @ 390×844: page is 437×946 in a 390×844 viewport
+  phantom-beam · P2P · lobby @ 412×915: page is 437×971 in a 412×915 viewport
+  phantom-beam · P2P · lobby @ 430×932: page is 437×948 in a 430×932 viewport
+  phantom-beam · P2P · hunt @ 320×568: page is 437×776 in a 320×568 viewport
+  phantom-beam · P2P · hunt @ 360×640: page is 437×777 in a 360×640 viewport
+  phantom-beam · P2P · hunt @ 375×667: page is 438×778 in a 375×667 viewport
+  phantom-beam · P2P · hunt @ 390×844: page is 437×946 in a 390×844 viewport
+  phantom-beam · P2P · hunt @ 412×915: page is 437×971 in a 412×915 viewport
+  phantom-beam · P2P · hunt @ 430×932: page is 437×948 in a 430×932 viewport
+  phantom-beam · RELAY · hunt @ 320×568: page is 452×803 in a 320×568 viewport
+  phantom-beam · RELAY · hunt @ 360×640: page is 453×804 in a 360×640 viewport
+  phantom-beam · RELAY · hunt @ 375×667: page is 452×804 in a 375×667 viewport
+  phantom-beam · RELAY · hunt @ 390×844: page is 453×979 in a 390×844 viewport
+  phantom-beam · RELAY · hunt @ 412×915: page is 452×1004 in a 412×915 viewport
+  phantom-beam · RELAY · hunt @ 430×932: page is 453×980 in a 430×932 viewport
+
+FAIL: 6/30 cells ok, 28.8 s
+[ELIFECYCLE] Command failed with exit code 1.
+Error: ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL
+
+  × "pnpm recursive run" failed in <repo>/
+  │ e2e
+
+[ELIFECYCLE] Command failed with exit code 1.
+Command exited with non-zero status 1
+wall=29.42s
+exit=1

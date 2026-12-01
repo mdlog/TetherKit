@@ -16,7 +16,6 @@ export function PhantomController({ controller, state }: PhantomControllerProps)
   const sync = useSyncState(controller, initialPhantomSync);
   const [emf, setEmf] = useState(0);
   const [geiger] = useState(() => new GeigerCounter(controller.feedback));
-  const [muted, setMuted] = useState(false);
   const touch = state.inputSource === 'touch';
 
   useEffect(() => {
@@ -57,10 +56,6 @@ export function PhantomController({ controller, state }: PhantomControllerProps)
       geiger.setEmf(0);
     }
   }, [state.status, geiger]);
-
-  useEffect(() => {
-    controller.feedback.synth.setMuted(muted);
-  }, [controller, muted]);
 
   // Lock feedback is local to the phone: no extra network round-trip after the sync arrives.
   const wasLocked = useRef(false);
@@ -135,19 +130,7 @@ export function PhantomController({ controller, state }: PhantomControllerProps)
           <img src={scareFaceUrl(phoneScare.kind)} alt="" />
         </div>
       )}
-      <ControllerStatusBar controller={controller} state={state} recenterLabel="Recenter beam">
-        <button
-          type="button"
-          className={`pc-haptic ${controller.feedback.canVibrate ? 'has-motor' : 'audio-only'}`}
-          onClick={() => controller.feedback.vibrate([45, 35, 90], 0.8)}
-          title={controller.feedback.canVibrate ? 'Tap to test the hardware vibration motor' : 'No Vibration API: tap to test the audio and screen-pulse fallback'}
-        >
-          {controller.feedback.canVibrate ? 'MOTOR · TEST' : 'NO MOTOR · AUDIO'}
-        </button>
-        <button type="button" className="tk-icon-btn" onClick={() => setMuted((m) => !m)} aria-label={muted ? 'Unmute' : 'Mute'}>
-          {muted ? '🔇' : '🔊'}
-        </button>
-      </ControllerStatusBar>
+      <ControllerStatusBar controller={controller} state={state} recenterLabel="Recenter beam" hapticTest muteToggle />
       {!linked && (
         <p className="pc-banner">
           {state.status === 'host-left'

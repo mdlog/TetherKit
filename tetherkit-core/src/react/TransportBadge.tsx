@@ -11,11 +11,13 @@ export interface TransportBadgeProps {
   transport: TransportMode | null;
   /** Shown when there is no transport (e.g. "LINKING"). */
   idleLabel?: string;
+  /** Colour of the idle label: grey by default, yellow or red for problems. */
+  idleTone?: 'idle' | 'warn' | 'error';
 }
 
 /** Green P2P / yellow RELAY / blue EMULATOR pill. */
-export function TransportBadge({ transport, idleLabel = 'NO LINK' }: TransportBadgeProps) {
-  const variant = transport ? VARIANT[transport] : 'idle';
+export function TransportBadge({ transport, idleLabel = 'NO LINK', idleTone = 'idle' }: TransportBadgeProps) {
+  const variant = transport ? VARIANT[transport] : idleTone;
   return (
     <span className={`tk-badge tk-badge--${variant}`} title={transport ? `Transport: ${transport}` : undefined}>
       <span className="tk-badge__dot" aria-hidden />

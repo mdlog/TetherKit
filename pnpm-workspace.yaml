@@ -3,6 +3,7 @@ packages:
   - signaling-relay
   - tether-deck
   - phantom-beam
+  - e2e
 allowBuilds:
   esbuild: true
 minimumReleaseAgeExclude:

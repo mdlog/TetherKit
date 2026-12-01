@@ -17,6 +17,7 @@
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
     "test:pbt": "pnpm --filter tetherkit-core test:pbt",
+    "test:layout": "pnpm --filter e2e test:layout",
     "size": "pnpm --filter tetherkit-core size"
   }
 }

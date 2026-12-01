@@ -37,6 +37,8 @@
     - _Requirements: 3.5, 4.3_
   - [x] 4.4 HOLD TO LASER / ORBIT button (Space hotkey), PREV/NEXT, ZOOM ±
   - [x] 4.5 Haptic cues: slide change, edge bump, mode change, connect
+  - [x] 4.6 Controller fits 320–430 px, guarded by `pnpm test:layout`
+    - _Requirements: 6.1_
 
 - [x] 5. Verification
   - [x] 5.1 Typecheck + production build

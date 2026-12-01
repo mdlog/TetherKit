@@ -67,8 +67,18 @@
     - _Requirements: 4.1_
   - [x] 8.2 Add a 74 px centre reticle and reduce TARGET LOCKED bar from 220 px to 140 px
     - _Requirements: 4.6_
-  - [x] 8.3 Lock-acquired haptic `[35,35,95]`, charge pulses at 25/50/75%, MOTOR · TEST / NO MOTOR · AUDIO capability button
+  - [x] 8.3 Lock-acquired haptic `[35,35,95]`, charge pulses at 25/50/75%, haptic capability button (was the MOTOR · TEST / NO MOTOR · AUDIO text pill; an icon button since task 9.3)
     - _Requirements: 4.2, 4.3_
   - [x] 8.4 Add G7 tests and re-run balance simulation; browser test records the lock pattern and all three charge pulses through a `navigator.vibrate` spy
     - _Requirements: 4_
 
+
+- [ ] 9. Phone layout guard, test-first (Requirement 10; tether-protocol Requirement 13)
+  - [x] 9.1 Revert the outside quick fix `d8a8072`
+  - [x] 9.2 `pnpm test:layout` Playwright check in `e2e/`, run red against the reverted layout; output saved to `docs/layout-guard-red.txt`
+    - _Requirements: 10.1–10.4_
+  - [x] 9.3 Fix the layout in the shared `ControllerStatusBar` and the phantom-beam controller until the check is green; output saved to `docs/layout-guard-green.txt`
+    - Status bar: badge carries the link state, 44 px SVG icon buttons (40 px below 340 px), haptic test and mute built into the UI kit
+    - Phone: the EMF gauge gives up height on short screens; tighter spacing, pad and UV button below 700 px height
+    - _Requirements: 10.1–10.4_
+  - [ ] 9.4 `check-phone-layout` hook, Playwright MCP review, remaining issues in `docs/DESIGN_REVIEW.md`

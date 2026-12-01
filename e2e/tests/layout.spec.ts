@@ -1,0 +1,95 @@
+/**
+ * Phone controller layout guard: tether-protocol Req 13, phantom-beam Req 10, tether-deck Req 6.
+ * Run with `pnpm test:layout` from the repo root.
+ */
+import { expect, test } from '@playwright/test';
+import { mkdirSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { ROWS_ATTACHMENT, openHost, openPhone, sweep, waitForHostLink, type LayoutRow } from '../src/layout';
+
+const SHOTS = fileURLToPath(new URL('../screenshots/', import.meta.url));
+mkdirSync(SHOTS, { recursive: true });
+const shot = (app: string) => (size: string) => `${SHOTS}${app}-${size}.png`;
+
+function urls(): { deck: string; phantom: string } {
+  const deck = process.env.E2E_DECK_URL;
+  const phantom = process.env.E2E_PHANTOM_URL;
+  if (!deck || !phantom) throw new Error('E2E_DECK_URL / E2E_PHANTOM_URL are not set (global setup did not run).');
+  return { deck, phantom };
+}
+
+/** Attaches the measured rows for the results table, even if a later step of the test failed. */
+async function attach(rows: LayoutRow[]): Promise<void> {
+  await test.info().attach(ROWS_ATTACHMENT, { body: JSON.stringify(rows), contentType: 'application/json' });
+}
+
+function expectNoProblems(rows: LayoutRow[]): void {
+  const failing = rows.filter((r) => r.fails.length > 0).map((r) => `${r.run} @ ${r.size}: ${r.fails.join('')} (${r.details[0]})`);
+  expect(failing, 'layout problems').toEqual([]);
+}
+
+test('phantom-beam controller: P2P lobby, P2P hunt, RELAY hunt', async ({ browser }) => {
+  const { phantom } = urls();
+  const rows: LayoutRow[] = [];
+  try {
+    const host = await openHost(browser, `${phantom}/`, 'phantom-beam');
+    const join = `${phantom}/control?room=${host.room.roomId}&token=${host.room.token}`;
+
+    const phone = await openPhone(browser);
+    await phone.goto(join);
+    await phone.getByRole('button', { name: 'Connect & Enable Sensors' }).click();
+    await expect(phone.getByRole('button', { name: /^START HUNT/ })).toBeEnabled({ timeout: 20_000 });
+    // Chrome has the Vibration API, so the haptic test names the motor (Req 13.5).
+    await expect(phone.getByRole('button', { name: 'Test the vibration motor' })).toBeVisible();
+    rows.push(...(await sweep(phone, 'phantom-beam · P2P · lobby', ['START HUNT'], shot('phantom-beam-lobby'))));
+
+    // Start from the desktop, so a phone layout that hides START HUNT cannot stop the rest of the check.
+    await host.page.getByRole('button', { name: 'START HUNT' }).click();
+    await expect(phone.getByRole('button', { name: /^HOLD: UV SURGE/ })).toBeAttached({ timeout: 10_000 });
+    rows.push(...(await sweep(phone, 'phantom-beam · P2P · hunt', ['HOLD: UV SURGE'])));
+    await phone.context().close();
+
+    // Same room, a phone whose P2P is blocked: the link falls back to the relay and the badge says RELAY.
+    const relayPhone = await openPhone(browser, { blockP2P: true });
+    await relayPhone.goto(join);
+    await relayPhone.getByRole('button', { name: 'Connect & Enable Sensors' }).click();
+    await waitForHostLink(host.page, /RELAY/);
+    await expect(relayPhone.getByRole('button', { name: /^HOLD: UV SURGE/ })).toBeEnabled({ timeout: 15_000 });
+    await expect(relayPhone.locator('.tk-statusbar .tk-badge')).toContainText('RELAY');
+    rows.push(...(await sweep(relayPhone, 'phantom-beam · RELAY · hunt', ['HOLD: UV SURGE'], shot('phantom-beam-hunt'))));
+  } finally {
+    await attach(rows);
+  }
+  expectNoProblems(rows);
+});
+
+test('phantom-beam controller: long badge label (RECONNECTING…)', async ({ browser }) => {
+  const { phantom } = urls();
+  const phone = await openPhone(browser);
+  // Every signaling socket is closed at once, which is exactly what a dropped network looks like.
+  await phone.routeWebSocket(/tether-signal/, (ws) => ws.close());
+  // No Vibration API, like iPhone Safari: the haptic test must show the audio fallback (Req 13.5).
+  await phone.addInitScript(() => {
+    delete (Navigator.prototype as { vibrate?: unknown }).vibrate;
+  });
+  await phone.goto(`${phantom}/control?room=ABCDEF&token=e2e`);
+  await phone.getByRole('button', { name: 'Connect & Enable Sensors' }).click();
+  await expect(phone.locator('.tk-statusbar .tk-badge')).toContainText('RECONNECTING', { timeout: 15_000 });
+  await expect(phone.getByRole('button', { name: /^Test feedback: no vibration motor/ })).toBeVisible();
+  const rows = await sweep(phone, 'phantom-beam · RECONNECTING…', ['START HUNT'], shot('phantom-beam-reconnecting'));
+  await attach(rows);
+  expectNoProblems(rows);
+});
+
+test('tether-deck controller: P2P slides', async ({ browser }) => {
+  const { deck } = urls();
+  const host = await openHost(browser, `${deck}/`, 'tether-deck');
+  const phone = await openPhone(browser);
+  await phone.goto(`${deck}/control?room=${host.room.roomId}&token=${host.room.token}`);
+  await phone.getByRole('button', { name: 'Connect & Enable Sensors' }).click();
+  await waitForHostLink(host.page, /P2P|RELAY/);
+  await expect(phone.locator('.dc')).toBeVisible();
+  const rows = await sweep(phone, 'tether-deck · P2P · slides', ['NEXT', 'HOLD TO LASER'], shot('tether-deck'));
+  await attach(rows);
+  expectNoProblems(rows);
+});

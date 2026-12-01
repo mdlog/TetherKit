@@ -42,7 +42,7 @@ The run used Playwright driving system Chrome against the dev servers. It is not
 | v2 — positional voice for an active ghost (pan/proximity from `ghostVoices`) | ✅ |
 | lock precision — acquisition inside 10°, retained to 14°; 74 px reticle and 140 px progress bar | ✅ |
 | lock haptic — browser vibration spy recorded `[35,35,95]` on acquisition and `28`/`38`/`48` ms at 25/50/75% charge | ✅ |
-| haptic capability — phone shows `MOTOR · TEST` when Vibration API exists, otherwise `NO MOTOR · AUDIO` | ✅ |
+| haptic capability — the status-bar haptic test is named "Test the vibration motor" when the Vibration API exists, otherwise "Test feedback: no vibration motor, audio and screen glow instead" (asserted in `pnpm test:layout`, the second case with `navigator.vibrate` removed) | ✅ |
 | no page errors / console errors in any run | ✅ |
 
 Balance after auto-walk (headless simulation of `stepGame`, UV pressed only when LOCKED):
@@ -73,9 +73,18 @@ The browser check used synthetic `deviceorientation` events at 60 Hz, P2P on one
 
 The host slerp went from τ ≈ 55 ms to ≈ 33 ms.
 
+## Phone layout check (`pnpm test:layout`)
+
+Playwright (`e2e/`) starts the relay and both apps on free ports, pairs a mobile browser context with each desktop page, and measures the phone page at 320×568, 360×640, 375×667, 390×844, 412×915 and 430×932. It fails on page scrolling, a status bar wider than the screen, a status-bar button off-screen, a cut-off badge, a hidden main action or a button without an accessible name. phantom-beam runs in the lobby, in a hunt, over RELAY (P2P blocked) and with the RECONNECTING… badge; tether-deck runs on the slides screen.
+
+| Run | Result |
+| --- | --- |
+| Before the fix (`a6b61c5`, revert of the outside quick fix) | 6/30 cells ok. Every phantom-beam cell failed; the page was 437–567 px wide ([`layout-guard-red.txt`](layout-guard-red.txt)) |
+| After the fix | 30/30 cells ok in 26.4 s ([`layout-guard-green.txt`](layout-guard-green.txt)) |
+
 ## Manual device matrix (to do on real hardware before the deadline)
 
-- [ ] Android Chrome: gyro, **tap MOTOR · TEST and confirm vibration**, confirm the distinct lock double-pulse plus 25/50/75% charge pulses, Wake Lock, P2P on Wi-Fi, P2P/relay on 4G/5G
-- [ ] iPhone Safari: permission prompt in the Connect tap, **NO MOTOR · AUDIO** is expected (Safari has no Vibration API), audio + edge-glow fallback, Wake Lock (iOS 18.4+)
+- [ ] Android Chrome: gyro, **tap the green vibrate icon (first status-bar button) and confirm vibration**, confirm the distinct lock double-pulse plus 25/50/75% charge pulses, Wake Lock, P2P on Wi-Fi, P2P/relay on 4G/5G
+- [ ] iPhone Safari: permission prompt in the Connect tap, the **yellow dashed audio-pulse icon** is expected (Safari has no Vibration API), audio + edge-glow fallback, Wake Lock (iOS 18.4+)
 - [ ] In-app browser (WhatsApp / Instagram): banner + touch trackpad
 - [ ] One-laptop judge flow in incognito: a deck round + a phantom hunt in < 90 s

@@ -431,7 +431,14 @@ body.is-controller {
   font-size: 0.8rem;
   color: #ffd23b;
 }
+/* The EMF meter is the one part of the phone UI that gives up height on short
+   screens: its gauge shrinks (the SVG keeps its proportions) so the pad and the
+   UV button always fit. */
 .emf {
+  display: flex;
+  flex-direction: column;
+  flex: 0 1 auto;
+  min-height: 0;
   margin: 0.75rem;
   padding: 0.75rem 0.75rem 0.6rem;
   border: 1px solid var(--tk-border);
@@ -445,8 +452,10 @@ body.is-controller {
 }
 .emf__gauge {
   display: block;
+  flex: 0 1 auto;
   width: 100%;
   height: auto;
+  min-height: 56px;
 }
 .emf__needle {
   transform-origin: 100px 110px;
@@ -487,7 +496,7 @@ body.is-controller {
 }
 .pc-stats {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 0.4rem;
   margin: 0 0.75rem;
 }
@@ -567,6 +576,51 @@ body.is-controller {
 @keyframes pc-pulse {
   50% {
     box-shadow: 0 0 12px var(--pb-uv);
+  }
+}
+/* Narrow phones: the four stat labels must fit a quarter of 320 px each. */
+@media (max-width: 374.98px) {
+  .pc-stats {
+    gap: 0.3rem;
+  }
+  .pc-stats span {
+    padding: 0.4rem 0.15rem;
+  }
+  .pc-stats small {
+    letter-spacing: 0.08em;
+  }
+}
+/* Short phones (360×640, 320×568): tighter spacing, a shorter pad and UV button. */
+@media (max-height: 700px) {
+  .emf {
+    margin: 0.5rem;
+    padding: 0.5rem 0.6rem 0.4rem;
+  }
+  .emf__leds {
+    margin-top: 0.35rem;
+  }
+  .emf__led {
+    height: 12px;
+  }
+  .emf__readout {
+    margin-top: 0.3rem;
+  }
+  .emf__readout b {
+    font-size: 1.3rem;
+  }
+  .pc-stats {
+    margin: 0 0.5rem;
+  }
+  .pc-pad {
+    min-height: 88px;
+    margin: 0.5rem;
+  }
+  .pc-footer {
+    padding: 0.5rem;
+    padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+  }
+  .pc-uv {
+    min-height: 112px;
   }
 }
 .tk-connect__code {
@@ -782,21 +836,4 @@ body.is-controller {
   to {
     transform: translate(-50%, -50%) scale(0.9);
   }
-}
-.pc-haptic {
-  white-space: nowrap;
-  font: 700 0.55rem var(--tk-mono);
-  letter-spacing: 0.08em;
-  color: var(--tk-muted);
-  background: transparent;
-  border: 1px solid currentColor;
-  border-radius: 999px;
-  padding: 0.3rem 0.45rem;
-  cursor: pointer;
-}
-.pc-haptic.has-motor {
-  color: var(--tk-accent);
-}
-.pc-haptic.audio-only {
-  color: #ffd23b;
 }

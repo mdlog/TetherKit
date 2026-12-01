@@ -51,7 +51,7 @@
 #### Acceptance Criteria
 
 1. WHEN a revealed entity enters the exact 10° centre cone, THE System SHALL acquire a lock. WHEN that same entity remains within a wider 14° hold cone, THE System SHALL retain it so hand tremor does not flicker the lock; another entity SHALL NOT steal a retained lock.
-2. WHEN a lock is first acquired, THE phone SHALL issue a distinct `[35, 35, 95]` haptic pattern. If the browser has no Vibration API, `FeedbackDispatcher` SHALL substitute audio and edge glow. The phone SHALL expose a MOTOR · TEST or NO MOTOR · AUDIO button.
+2. WHEN a lock is first acquired, THE phone SHALL issue a distinct `[35, 35, 95]` haptic pattern. If the browser has no Vibration API, `FeedbackDispatcher` SHALL substitute audio and edge glow. The phone SHALL expose a haptic-test icon button in its status bar that shows which path exists: a vibrate icon in the accent colour named "Test the vibration motor", or a dashed yellow audio-pulse icon named "Test feedback: no vibration motor, audio and screen glow instead".
 3. WHILE the beam is locked on a revealed entity and UV Surge is held, THE entity's banish progress SHALL rise by 1 per 2.0 s, the entity SHALL freeze, and the phone SHALL issue a short progress pulse at 25, 50 and 75%.
 4. WHEN the lock or the button is released, progress SHALL decay slowly (0.35/s) instead of resetting.
 5. WHEN progress reaches 100 %, THE entity SHALL dissolve into a particle burst, the score SHALL grow by 100 + remaining seconds, and the phone SHALL get the `banish` cue and vibration.
@@ -108,3 +108,14 @@
 3. WHEN an entity first touches the player and jump scares are enabled, BOTH screens SHALL show that entity's face lunging at the viewer with a scream, and the phone SHALL get a heavy vibration. Scares SHALL be at least 4 s apart.
 4. WHEN sanity reaches 0 and scares are enabled, a longer final scare SHALL play before the SANITY LOST screen.
 5. THE desktop SHALL have a SCARES ON/OFF toggle that also controls the phone. It SHALL default to OFF when the OS asks for reduced motion.
+
+### Requirement 10 — Phone controller fits small screens
+
+**User Story:** As a player holding a small phone in a dark room, I want every control visible at once, so that I can recenter and fire UV Surge without scrolling.
+
+#### Acceptance Criteria
+
+1. WHILE the phone viewport is between 320 and 430 CSS px wide, THE controller SHALL fit with no horizontal or vertical page scrolling: in the lobby and during a hunt, over P2P or RELAY, and while the status badge shows a long label such as RECONNECTING….
+2. THE status bar SHALL keep every control the phone has: haptic test (motor or audio fallback), mute, the gyro/touch toggle and Recenter beam, laid out as in tether-protocol Requirement 13.
+3. THE main action button (START HUNT in the lobby, HOLD: UV SURGE during a hunt) SHALL be fully visible on a 360×640 screen, and at every size in criterion 1.
+4. EVERY icon-only button SHALL have an accessible name.
