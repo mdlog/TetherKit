@@ -36,6 +36,7 @@ jobs:
       # Playwright drives the runner's Google Chrome (channel: chrome); no browser download.
       - run: pnpm test:layout
       - run: pnpm test:pairing
+      - run: pnpm test:link
       # Railway builds the relay from this Dockerfile.
       - run: docker build -f signaling-relay/Dockerfile -t tetherkit-relay .
       - if: failure()

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { ControllerState, TetherController } from 'tetherkit-core';
-import { ControllerStatusBar, HoldButton, PoseDot, TouchPad, useSyncState } from 'tetherkit-core/react';
+import { ActionButton, ControllerStatusBar, HoldButton, LinkNotice, PoseDot, TouchPad, useSyncState } from 'tetherkit-core/react';
 import { GeigerCounter, leanFromAim } from '../audio/GeigerCounter';
 import { PhantomAction, formatTime, initialPhantomSync, type ScareKind } from '../shared/phantom-protocol';
 import { scareFaceUrl } from '../shared/scare-face';
@@ -114,6 +114,7 @@ export function PhantomController({ controller, state }: PhantomControllerProps)
   const playing = sync.phase === 'playing';
   const ended = sync.phase === 'won' || sync.phase === 'lost';
   const linked = state.status === 'connected';
+  const act = { controller, state };
   // The screen itself is a light source in a dark room: UV while surging, blood red on contact.
   const uvOn = playing && state.primaryHeld;
   const lightClass = sync.touching && playing ? 'is-touch' : uvOn ? (sync.locked ? 'is-uv is-locked' : 'is-uv') : '';
@@ -131,6 +132,7 @@ export function PhantomController({ controller, state }: PhantomControllerProps)
         </div>
       )}
       <ControllerStatusBar controller={controller} state={state} recenterLabel="Recenter beam" hapticTest muteToggle />
+      <LinkNotice controller={controller} state={state} />
       {!linked && (
         <p className="pc-banner">
           {state.status === 'host-left'
@@ -172,28 +174,29 @@ export function PhantomController({ controller, state }: PhantomControllerProps)
 
       <footer className="pc-footer">
         {sync.phase === 'lobby' && (
-          <button type="button" className="pc-cta" onClick={() => controller.sendAction(PhantomAction.start)} disabled={!linked}>
+          // Never disabled: a tap made while linking is queued and starts the hunt once linked.
+          <ActionButton {...act} className="pc-cta" action={PhantomAction.start}>
             START HUNT
-          </button>
+          </ActionButton>
         )}
         {ended && (
           <div className="pc-result">
             <strong>{sync.phase === 'won' ? 'AREA PURIFIED' : sync.lostReason === 'time' ? 'TIME’S UP' : 'SANITY LOST'}</strong>
             <span>Score {sync.score}</span>
-            <button type="button" className="pc-cta" onClick={() => controller.sendAction(PhantomAction.restart)}>
+            <ActionButton {...act} className="pc-cta" action={PhantomAction.restart}>
               PLAY AGAIN
-            </button>
+            </ActionButton>
           </div>
         )}
         {playing && (
           <HoldButton
             className={`pc-uv ${sync.locked ? 'pc-uv--locked' : ''}`}
             label="HOLD: UV SURGE"
-            sublabel={sync.locked ? 'LOCKED — keep holding' : 'lock the beam on a ghost'}
+            sublabel={!state.linked ? 'waiting for link' : sync.locked ? 'LOCKED — keep holding' : 'lock the beam on a ghost'}
             progress={sync.progress}
             onHoldChange={(held) => controller.setPrimaryHeld(held)}
             hotkey=" "
-            disabled={!linked}
+            disabled={!state.linked}
           />
         )}
       </footer>

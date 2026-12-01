@@ -1,6 +1,14 @@
 import { useEffect, useRef } from 'react';
 import { clamp, type ControllerState, type TetherController } from 'tetherkit-core';
-import { ControllerStatusBar, HoldButton, PoseDot, TouchPad, useSyncState } from 'tetherkit-core/react';
+import {
+  ActionButton,
+  ControllerStatusBar,
+  HoldButton,
+  LinkNotice,
+  PoseDot,
+  TouchPad,
+  useSyncState,
+} from 'tetherkit-core/react';
 import { DeckAction, formatClock, initialDeckSync, type DeckMode } from '../shared/deck-protocol';
 
 export interface DeckControllerProps {
@@ -39,8 +47,21 @@ export function DeckController({ controller, state }: DeckControllerProps) {
 
   const next = () => controller.sendAction(DeckAction.next);
   const prev = () => controller.sendAction(DeckAction.prev);
-  const setMode = (m: DeckMode) => controller.sendAction(DeckAction.setMode, { mode: m });
-  const zoom = (factor: number) => controller.sendAction(DeckAction.zoom, { factor });
+
+  // Zoom factors are relative. While linking, the queued zoom is replaced (D2) by the product
+  // of every zoom made so far, so a pinch during "Linking…" still lands where it ended.
+  const pendingZoom = useRef(1);
+  useEffect(() => {
+    if (state.linked) pendingZoom.current = 1;
+  }, [state.linked]);
+  const zoom = (factor: number) => {
+    if (controller.getState().linked) {
+      controller.sendAction(DeckAction.zoom, { factor });
+      return;
+    }
+    pendingZoom.current = clamp(pendingZoom.current * factor, 0.6, 1.6);
+    controller.sendAction(DeckAction.zoom, { factor: pendingZoom.current }, { replace: true });
+  };
 
   // Coalesce pinch updates to ~20 messages per second.
   const pinch = useRef({ factor: 1, at: 0 });
@@ -67,21 +88,23 @@ export function DeckController({ controller, state }: DeckControllerProps) {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
+  const act = { controller, state };
   const message = linkMessage(state);
   const lowTime = sync.timerRunning && sync.remainingSec <= 60;
 
   return (
     <div className="dc">
       <ControllerStatusBar controller={controller} state={state} />
+      <LinkNotice controller={controller} state={state} />
       {message && <p className="dc-banner">{message}</p>}
 
       <nav className="dc-modes" aria-label="Mode">
-        <button type="button" aria-pressed={mode === 'inspector'} onClick={() => setMode('inspector')}>
+        <ActionButton {...act} action={DeckAction.setMode} payload={{ mode: 'inspector' satisfies DeckMode }} aria-pressed={mode === 'inspector'}>
           3D Inspector
-        </button>
-        <button type="button" aria-pressed={mode === 'slides'} onClick={() => setMode('slides')}>
+        </ActionButton>
+        <ActionButton {...act} action={DeckAction.setMode} payload={{ mode: 'slides' satisfies DeckMode }} aria-pressed={mode === 'slides'}>
           Laser &amp; Slides
-        </button>
+        </ActionButton>
       </nav>
 
       {mode === 'slides' ? (
@@ -101,12 +124,12 @@ export function DeckController({ controller, state }: DeckControllerProps) {
               <span className="dc-timer__label">Remaining</span>
               <span className="dc-timer__value">{formatClock(sync.remainingSec)}</span>
             </div>
-            <button type="button" className="tk-btn tk-btn--small" onClick={() => controller.sendAction(DeckAction.timerToggle)}>
+            <ActionButton {...act} className="tk-btn tk-btn--small" action={DeckAction.timerToggle}>
               {sync.timerRunning ? 'Pause' : 'Start'}
-            </button>
-            <button type="button" className="tk-btn tk-btn--small tk-btn--ghost" onClick={() => controller.sendAction(DeckAction.timerReset)}>
+            </ActionButton>
+            <ActionButton {...act} className="tk-btn tk-btn--small tk-btn--ghost" action={DeckAction.timerReset}>
               Reset
-            </button>
+            </ActionButton>
           </div>
           {touch ? (
             <>
@@ -139,9 +162,9 @@ export function DeckController({ controller, state }: DeckControllerProps) {
               </span>
               <strong className="dc-title">{sync.modelName || '—'}</strong>
             </div>
-            <button type="button" className="tk-btn tk-btn--small" onClick={() => controller.sendAction(DeckAction.nextModel)}>
+            <ActionButton {...act} className="tk-btn tk-btn--small" action={DeckAction.nextModel}>
               Next model
-            </button>
+            </ActionButton>
           </div>
           <TouchPad controller={controller} trackpad={touch} onPinch={onPinch} className="dc-pad" label="Orbit pad">
             <PoseDot controller={controller} />
@@ -155,7 +178,16 @@ export function DeckController({ controller, state }: DeckControllerProps) {
       <footer className="dc-footer">
         <HoldButton
           label={mode === 'slides' ? 'HOLD TO LASER' : 'HOLD TO ORBIT'}
-          sublabel={touch ? 'or just drag the pad' : mode === 'slides' ? 'tilt to aim · Space on keyboard' : 'hold, then twist your wrist'}
+          sublabel={
+            !state.linked
+              ? 'waiting for link'
+              : touch
+                ? 'or just drag the pad'
+                : mode === 'slides'
+                  ? 'tilt to aim · Space on keyboard'
+                  : 'hold, then twist your wrist'
+          }
+          disabled={!state.linked}
           onHoldChange={(held) => {
             // Clutch: every grab starts from zero, so the wrist always has the full ±range
             // and the model never stops turning because the pose was already off-centre.
@@ -167,21 +199,21 @@ export function DeckController({ controller, state }: DeckControllerProps) {
         <div className="dc-row">
           {mode === 'slides' ? (
             <>
-              <button type="button" className="tk-btn dc-big" onClick={prev}>
+              <ActionButton {...act} className="tk-btn dc-big" action={DeckAction.prev}>
                 ‹ PREV
-              </button>
-              <button type="button" className="tk-btn tk-btn--primary dc-big" onClick={next}>
+              </ActionButton>
+              <ActionButton {...act} className="tk-btn tk-btn--primary dc-big" action={DeckAction.next}>
                 NEXT ›
-              </button>
+              </ActionButton>
             </>
           ) : (
             <>
-              <button type="button" className="tk-btn dc-big" onClick={() => zoom(1 / 1.15)}>
+              <ActionButton {...act} className="tk-btn dc-big" onPress={() => zoom(1 / 1.15)}>
                 − ZOOM
-              </button>
-              <button type="button" className="tk-btn dc-big" onClick={() => zoom(1.15)}>
+              </ActionButton>
+              <ActionButton {...act} className="tk-btn dc-big" onPress={() => zoom(1.15)}>
                 ZOOM +
-              </button>
+              </ActionButton>
             </>
           )}
         </div>

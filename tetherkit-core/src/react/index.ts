@@ -12,3 +12,5 @@ export { ControllerStatusBar, type ControllerStatusBarProps } from './Controller
 export { PoseDot, type PoseDotProps } from './PoseDot';
 export { LinkedBurst, type LinkedBurstProps } from './LinkedBurst';
 export { LinkedFlash, type LinkedFlashProps } from './LinkedFlash';
+export { LinkNotice, LINK_WAIT_ID, type LinkNoticeProps } from './LinkNotice';
+export { ActionButton, type ActionButtonProps } from './ActionButton';

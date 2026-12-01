@@ -20,6 +20,7 @@
     "test:layout": "pnpm --filter e2e test:layout",
     "test:pairing": "pnpm --filter e2e test:pairing",
     "playtest": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/playtest.mjs",
-    "size": "pnpm --filter tetherkit-core size"
+    "size": "pnpm --filter tetherkit-core size",
+    "test:link": "pnpm --filter e2e test:link"
   }
 }

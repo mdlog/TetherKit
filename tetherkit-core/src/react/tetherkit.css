@@ -696,6 +696,58 @@
   }
 }
 
+/* ---------- phone: taps made while linking ---------- */
+.tk-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+/* A fixed toast under the status bar: it never moves the layout. */
+.tk-link-notice {
+  position: fixed;
+  top: calc(max(6px, env(safe-area-inset-top)) + 54px);
+  left: 50%;
+  z-index: 40;
+  max-width: min(92vw, 420px);
+  transform: translate(-50%, -6px);
+  padding: 0.5rem 0.85rem;
+  border: 1px solid var(--tk-border);
+  border-radius: 999px;
+  background: var(--tk-panel-solid);
+  color: var(--tk-fg);
+  font: 600 0.82rem/1.25 var(--tk-font);
+  text-align: center;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s, transform 0.15s;
+}
+.tk-link-notice--shown {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+/* An action button while the phone is linking: still tappable (the tap is queued). */
+.tk-awaiting-link {
+  position: relative;
+  opacity: 0.75;
+  outline: 2px dashed var(--tk-warn);
+  outline-offset: -5px;
+}
+.tk-awaiting-link__ring {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 14px;
+  height: 14px;
+  stroke: var(--tk-warn);
+  stroke-dasharray: 26 12;
+  animation: tk-spin 1s linear infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   /* No zoom/flash: the overlays just appear and disappear with the component. */
   .tk-linked,
@@ -709,6 +761,12 @@
   }
   .tk-spinner {
     animation-duration: 3s;
+  }
+  .tk-awaiting-link__ring {
+    animation: none;
+  }
+  .tk-link-notice {
+    transition: none;
   }
   .tk-btn,
   .tk-hold {

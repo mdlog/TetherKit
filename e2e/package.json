@@ -8,7 +8,8 @@
   "scripts": {
     "test:layout": "playwright test tests/layout.spec.ts",
     "typecheck": "tsc -p tsconfig.json",
-    "test:pairing": "playwright test tests/pairing.spec.ts"
+    "test:pairing": "playwright test tests/pairing.spec.ts",
+    "test:link": "playwright test tests/link.spec.ts"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.1",
