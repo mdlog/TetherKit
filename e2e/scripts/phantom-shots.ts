@@ -70,8 +70,11 @@ try {
 
   await host.page.getByRole('button', { name: 'START HUNT' }).click();
   await host.page.waitForFunction('window.__phantomEngine.game.ghosts.length > 0', null, { timeout: 15_000 });
-  // Put the first entity in the middle of the corridor, where the centred beam reveals it.
-  await host.page.evaluate('(() => { const g = window.__phantomEngine.game.ghosts[0]; g.laneX = 0; g.pos.x = 0; })()');
+  // Put the first entity in the middle of the corridor, where the centred beam reveals it, 7 m
+  // ahead: close enough to see its shader, far enough (touch is at 1.6 m) to stay clear of a scare.
+  await host.page.evaluate(
+    '(() => { const game = window.__phantomEngine.game; const g = game.ghosts[0]; g.laneX = 0; g.pos.x = 0; g.pos.z = game.playerZ - 7; })()',
+  );
   await host.page.waitForTimeout(1500);
   await shoot(host.page, '2-hunt-revealed');
 

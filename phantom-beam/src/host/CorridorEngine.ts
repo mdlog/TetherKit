@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import type { EntityKind } from '../shared/phantom-protocol';
 import { capturePoint } from './capture-path';
 import { waver } from './flicker';
+import { createGhostMaterial } from './ghost-material';
 import { aimDirection } from './game/emf';
 import { createGame, eyeOf, startGame, stepGame, walkedOf } from './game/session';
 import type { GameEvent, GameState, Ghost } from './game/types';
@@ -36,12 +37,29 @@ const UV_TINT = new THREE.Color(0xc3a2ff);
 
 interface GhostView {
   group: THREE.Group;
-  body: THREE.Sprite;
+  /** A camera-facing plane drawn with the ghost shader (haunting G2.1). */
+  body: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
   aura: THREE.Sprite;
-  bodyMat: THREE.SpriteMaterial;
+  bodyMat: THREE.ShaderMaterial;
   auraMat: THREE.SpriteMaterial;
   baseScale: THREE.Vector2;
+  wisps: Wisps;
 }
+
+/** A few slow wisps a revealed entity sheds, drifting up and back (haunting G2.2). World space. */
+interface Wisps {
+  points: THREE.Points;
+  ages: Float32Array;
+  lives: Float32Array;
+  velocities: Float32Array;
+  color: THREE.Color;
+  /** Fractional particles owed to the emitter. */
+  owed: number;
+}
+
+const WISP_COUNT = 24;
+/** Wisps emitted per second while an entity is revealed. */
+const WISP_RATE = 12;
 
 interface Burst {
   points: THREE.Points;
@@ -102,6 +120,8 @@ export class CorridorEngine {
   private readonly ghostViews = new Map<number, GhostView>();
   private readonly bursts: Burst[] = [];
   private readonly streams: CaptureStream[] = [];
+  /** One plane shared by every ghost body. */
+  private readonly ghostPlane = new THREE.PlaneGeometry(1, 1);
   private readonly handsWorld = new THREE.Vector3();
   private readonly textures: Record<'wraith' | 'mimic' | 'glow', THREE.Texture>;
   private readonly observer: ResizeObserver;
@@ -109,6 +129,8 @@ export class CorridorEngine {
   private last = 0;
   private aim = { x: 0, y: 0 };
   private uvBlend = 0;
+  /** The current frame's time step, for per-view updates. */
+  private lastDt = 0;
   private shake = 0;
 
   constructor(
@@ -225,6 +247,7 @@ export class CorridorEngine {
   // ---- per frame ---------------------------------------------------------
 
   private frame(dt: number, now: number): void {
+    this.lastDt = dt;
     const input = this.callbacks.readInput();
     // Hand inertia on the beam.
     const k = 1 - Math.exp(-dt * 14);
@@ -302,12 +325,7 @@ export class CorridorEngine {
 
   private createGhostView(ghost: Ghost): GhostView {
     const wraith = ghost.kind === 'wraith';
-    const bodyMat = new THREE.SpriteMaterial({
-      map: wraith ? this.textures.wraith : this.textures.mimic,
-      transparent: true,
-      depthWrite: false,
-      opacity: 0,
-    });
+    const bodyMat = createGhostMaterial(wraith ? this.textures.wraith : this.textures.mimic, 0xffffff, ghost.id * 0.618);
     const auraMat = new THREE.SpriteMaterial({
       map: this.textures.glow,
       color: wraith ? 0x7fe8ff : 0xff2a4a,
@@ -316,7 +334,7 @@ export class CorridorEngine {
       blending: THREE.AdditiveBlending,
       opacity: 0,
     });
-    const body = new THREE.Sprite(bodyMat);
+    const body = new THREE.Mesh(this.ghostPlane, bodyMat);
     const aura = new THREE.Sprite(auraMat);
     const baseScale = wraith ? new THREE.Vector2(1.75, 2.6) : new THREE.Vector2(1.85, 2.3);
     body.scale.set(baseScale.x, baseScale.y, 1);
@@ -324,7 +342,7 @@ export class CorridorEngine {
     const group = new THREE.Group();
     group.add(aura, body);
     this.scene.add(group);
-    const view = { group, body, aura, bodyMat, auraMat, baseScale };
+    const view = { group, body, aura, bodyMat, auraMat, baseScale, wisps: this.createWisps(wraith ? 0x7fe8ff : 0xff2a4a) };
     this.ghostViews.set(ghost.id, view);
     return view;
   }
@@ -339,18 +357,90 @@ export class CorridorEngine {
       ghost.pos.z,
     );
     const flicker = 0.85 + Math.sin(t * 11 + ghost.id) * 0.1 + Math.random() * 0.05;
-    view.bodyMat.opacity = Math.min(1, Math.pow(Math.min(1, ghost.reveal * 1.5), 1.2)) * fade * flicker;
-    view.bodyMat.color.setRGB(1, 1, 1).lerp(UV_TINT, Math.max(ghost.banish, ghost.dissolve));
+    const uniforms = view.bodyMat.uniforms;
+    uniforms.uTime!.value = t;
+    uniforms.uReveal!.value = ghost.reveal;
+    uniforms.uBanish!.value = ghost.banish;
+    uniforms.uDissolve!.value = ghost.dissolve;
+    uniforms.uOpacity!.value = Math.min(1, Math.pow(Math.min(1, ghost.reveal * 1.5), 1.2)) * fade * flicker;
+    (uniforms.uTint!.value as THREE.Color).setRGB(1, 1, 1).lerp(UV_TINT, Math.max(ghost.banish, ghost.dissolve));
     view.auraMat.opacity = (0.06 + proximity * 0.28 + ghost.banish * 0.4) * fade * (1 - ghost.reveal * 0.4);
     view.auraMat.color.set(ghost.kind === 'wraith' ? 0x7fe8ff : 0xff2a4a).lerp(UV, ghost.banish);
     const grow = 1 + ghost.dissolve * 0.7 + ghost.banish * 0.08 * Math.sin(t * 40);
     view.body.scale.set(view.baseScale.x * grow, view.baseScale.y * grow, 1);
+    // Billboard: the plane always faces the lens.
+    view.body.quaternion.copy(this.camera.quaternion);
+    this.updateWisps(view.wisps, ghost);
   }
 
   private removeGhostView(view: GhostView): void {
     this.scene.remove(view.group);
     view.bodyMat.dispose();
     view.auraMat.dispose();
+    this.scene.remove(view.wisps.points);
+    view.wisps.points.geometry.dispose();
+    (view.wisps.points.material as THREE.PointsMaterial).dispose();
+  }
+
+  private createWisps(color: THREE.ColorRepresentation): Wisps {
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(WISP_COUNT * 3), 3));
+    geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(WISP_COUNT * 3), 3));
+    const material = new THREE.PointsMaterial({
+      map: this.textures.glow,
+      size: 0.32,
+      vertexColors: true,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const points = new THREE.Points(geometry, material);
+    points.frustumCulled = false;
+    this.scene.add(points);
+    const lives = new Float32Array(WISP_COUNT);
+    const ages = new Float32Array(WISP_COUNT).fill(1); // all start dead (age >= life)
+    return { points, ages, lives, velocities: new Float32Array(WISP_COUNT * 3), color: new THREE.Color(color), owed: 0 };
+  }
+
+  private updateWisps(wisps: Wisps, ghost: Ghost): void {
+    const dt = this.lastDt;
+    const positions = wisps.points.geometry.getAttribute('position') as THREE.BufferAttribute;
+    const colors = wisps.points.geometry.getAttribute('color') as THREE.BufferAttribute;
+    const pos = positions.array as Float32Array;
+    const col = colors.array as Float32Array;
+    // Shed new wisps only while the entity is clearly revealed and not yet banished.
+    if (ghost.reveal > 0.3 && ghost.state !== 'banished') wisps.owed += WISP_RATE * dt;
+    for (let i = 0; i < WISP_COUNT; i++) {
+      if (wisps.ages[i]! >= wisps.lives[i]!) {
+        if (wisps.owed < 1) {
+          col[i * 3] = col[i * 3 + 1] = col[i * 3 + 2] = 0;
+          continue;
+        }
+        wisps.owed -= 1;
+        // Leave from the body's edge, then drift up and back (away from the player).
+        pos[i * 3] = ghost.pos.x + (Math.random() - 0.5) * 0.9;
+        pos[i * 3 + 1] = ghost.pos.y + (Math.random() - 0.3) * 1.2;
+        pos[i * 3 + 2] = ghost.pos.z + (Math.random() - 0.5) * 0.3;
+        wisps.velocities[i * 3] = (Math.random() - 0.5) * 0.18;
+        wisps.velocities[i * 3 + 1] = 0.22 + Math.random() * 0.25;
+        wisps.velocities[i * 3 + 2] = -(0.15 + Math.random() * 0.2);
+        wisps.ages[i] = 0;
+        wisps.lives[i] = 1.4 + Math.random() * 1.1;
+      }
+      wisps.ages[i] = wisps.ages[i]! + dt;
+      pos[i * 3] = pos[i * 3]! + wisps.velocities[i * 3]! * dt;
+      pos[i * 3 + 1] = pos[i * 3 + 1]! + wisps.velocities[i * 3 + 1]! * dt;
+      pos[i * 3 + 2] = pos[i * 3 + 2]! + wisps.velocities[i * 3 + 2]! * dt;
+      const k = wisps.ages[i]! / wisps.lives[i]!;
+      // Fade in fast, out slowly; faint, so they read as breath rather than sparks.
+      const glow = k >= 1 ? 0 : 0.3 * Math.min(1, k / 0.15) * (1 - k);
+      col[i * 3] = wisps.color.r * glow;
+      col[i * 3 + 1] = wisps.color.g * glow;
+      col[i * 3 + 2] = wisps.color.b * glow;
+    }
+    wisps.owed = Math.min(wisps.owed, WISP_COUNT);
+    positions.needsUpdate = true;
+    colors.needsUpdate = true;
   }
 
   private spawnBurst(pos: { x: number; y: number; z: number }): void {
