@@ -110,6 +110,8 @@ export async function sweep(
   run: string,
   mainActions: string[],
   screenshot?: (size: string) => string,
+  /** Runs after each viewport change, before measuring: for example to replay a short animation. */
+  prepare?: (page: Page) => Promise<void>,
 ): Promise<LayoutRow[]> {
   const rows: LayoutRow[] = [];
   // The 1.3 s "Linked" flash covers the whole screen; measure and photograph what stays.
@@ -119,6 +121,7 @@ export async function sweep(
     // Let resize observers, media queries and short CSS transitions settle.
     await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
     await page.waitForTimeout(250);
+    if (prepare) await prepare(page);
     const size = `${width}×${height}`;
     const { fails, details } = await measure(page, mainActions);
     if (screenshot) await page.screenshot({ path: screenshot(`${width}x${height}`) });

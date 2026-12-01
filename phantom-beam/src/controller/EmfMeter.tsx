@@ -1,14 +1,16 @@
-import type { CSSProperties } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { EMF_THRESHOLDS, emfLevel } from '../shared/phantom-protocol';
 
 export interface EmfMeterProps {
   emf: number;
+  /** Drawn over the panel, for example the capture animation. */
+  children?: ReactNode;
 }
 
 const SEGMENT_COLORS = ['#39ff88', '#b6ff3b', '#ffd23b', '#ff8a2a', '#ff2a4a'];
 
 /** Analog needle + 5 LED segments (green -> yellow -> orange -> blinking red). */
-export function EmfMeter({ emf }: EmfMeterProps) {
+export function EmfMeter({ emf, children }: EmfMeterProps) {
   const level = emfLevel(emf);
   const angle = -90 + Math.max(0, Math.min(1, emf)) * 180;
   const ticks = Array.from({ length: 21 }, (_, i) => -90 + i * 9);
@@ -55,6 +57,7 @@ export function EmfMeter({ emf }: EmfMeterProps) {
         <b>{emf.toFixed(2)}</b>
         <span>LVL {level}</span>
       </div>
+      {children}
     </div>
   );
 }

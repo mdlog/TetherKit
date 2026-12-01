@@ -1,10 +1,13 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { ControllerState, TetherController } from 'tetherkit-core';
 import { ActionButton, ControllerStatusBar, HoldButton, LinkNotice, PoseDot, TouchPad, useSyncState } from 'tetherkit-core/react';
 import { GeigerCounter, leanFromAim } from '../audio/GeigerCounter';
-import { PhantomAction, formatTime, initialPhantomSync, type ScareKind } from '../shared/phantom-protocol';
+import { PhantomAction, capturedKinds, formatTime, initialPhantomSync, type EntityKind, type ScareKind } from '../shared/phantom-protocol';
 import { scareFaceUrl } from '../shared/scare-face';
+import { CaptureOverlay, SEAL_MS } from './CaptureOverlay';
 import { EmfMeter } from './EmfMeter';
+import { JarShelf } from './JarShelf';
+import { newCaptures } from './jars';
 
 export interface PhantomControllerProps {
   controller: TetherController;
@@ -111,6 +114,46 @@ export function PhantomController({ controller, state }: PhantomControllerProps)
     return () => clearTimeout(id);
   }, [phoneScare]);
 
+  // Captures (haunting G1): every newly banished entity swirls into a jar here, one at a time.
+  const captured = capturedKinds(sync.captured);
+  const capturedKey = captured.join(',');
+  const seenCaptures = useRef<EntityKind[]>(captured);
+  const [captureQueue, setCaptureQueue] = useState<{ key: number; kind: EntityKind }[]>([]);
+  useEffect(() => {
+    const fresh = newCaptures(seenCaptures.current, captured);
+    seenCaptures.current = captured;
+    if (fresh.length > 0) setCaptureQueue((queue) => [...queue, ...fresh.map((kind, i) => ({ key: performance.now() + i, kind }))]);
+    // `captured` is a new array every render; `capturedKey` is its contents.
+  }, [capturedKey]);
+  // A new hunt drops whatever the last one still had queued.
+  const lastPhase = useRef(sync.phase);
+  useEffect(() => {
+    const ended = lastPhase.current === 'won' || lastPhase.current === 'lost';
+    lastPhase.current = sync.phase;
+    if (ended && (sync.phase === 'lobby' || sync.phase === 'playing')) setCaptureQueue([]);
+  }, [sync.phase]);
+  const capture = captureQueue[0] ?? null;
+  const captureDone = useCallback(() => setCaptureQueue((queue) => queue.slice(1)), []);
+  // The lid seals with a clunk, a glass ting and a short buzz (all silent when the phone is muted).
+  useEffect(() => {
+    if (!capture) return;
+    const id = setTimeout(() => {
+      controller.feedback.synth.thump(0.5, 0, 70);
+      controller.feedback.synth.blip(1320, 0.05, 0.18);
+      controller.feedback.vibrate([25], 0.5);
+    }, SEAL_MS);
+    return () => clearTimeout(id);
+  }, [capture, controller]);
+  // Dev-only automation hook (stripped from production builds): replay a capture.
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
+    const w = window as unknown as { __phantomShowCapture?: (kind: EntityKind) => void };
+    w.__phantomShowCapture = (kind) => setCaptureQueue((queue) => [...queue, { key: performance.now(), kind }]);
+    return () => {
+      delete w.__phantomShowCapture;
+    };
+  }, []);
+
   const playing = sync.phase === 'playing';
   const ended = sync.phase === 'won' || sync.phase === 'lost';
   const linked = state.status === 'connected';
@@ -143,7 +186,7 @@ export function PhantomController({ controller, state }: PhantomControllerProps)
         </p>
       )}
 
-      <EmfMeter emf={emf} />
+      <EmfMeter emf={emf}>{capture && <CaptureOverlay key={capture.key} kind={capture.kind} onDone={captureDone} />}</EmfMeter>
 
       <div className="pc-stats">
         <span className={sync.timeLeft <= 10 && playing ? 'is-alert' : ''}>
@@ -156,7 +199,7 @@ export function PhantomController({ controller, state }: PhantomControllerProps)
         </span>
         <span>
           <small>PURIFIED</small>
-          {sync.banished}/{sync.total}
+          <JarShelf captured={captured} total={sync.total} />
         </span>
         <span>
           <small>SCORE</small>
@@ -183,6 +226,10 @@ export function PhantomController({ controller, state }: PhantomControllerProps)
           <div className="pc-result">
             <strong>{sync.phase === 'won' ? 'AREA PURIFIED' : sync.lostReason === 'time' ? 'TIME’S UP' : 'SANITY LOST'}</strong>
             <span>Score {sync.score}</span>
+            <span className="pc-catch">
+              <small>YOUR CATCH</small>
+              <JarShelf captured={captured} total={sync.total} label={`Your catch: ${captured.length} of ${sync.total}`} />
+            </span>
             <ActionButton {...act} className="pc-cta" action={PhantomAction.restart}>
               PLAY AGAIN
             </ActionButton>

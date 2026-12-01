@@ -4,6 +4,7 @@
  * Run with `pnpm test:layout` from the repo root.
  */
 import { mkdirSync } from 'node:fs';
+import type { Page } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from '../src/fixtures';
 import { ROWS_ATTACHMENT, joinUrl, openHost, openPhone, reopenPairing, sweep, waitForHostLink, type LayoutRow } from '../src/layout';
@@ -60,6 +61,13 @@ test('phantom-beam controller: P2P lobby, P2P hunt, RELAY hunt, result', async (
     await expect(relayPhone.getByRole('button', { name: /^HOLD: UV SURGE/ })).toBeEnabled({ timeout: 15_000 });
     await expect(relayPhone.locator('.tk-statusbar .tk-badge')).toContainText('RELAY');
     rows.push(...(await sweep(relayPhone, 'phantom-beam · RELAY · hunt', ['HOLD: UV SURGE'], shot('phantom-beam-hunt'))));
+    // The capture (haunting G1) covers the EMF panel for 1.6 s: replay it at every size, mid-swirl.
+    const replayCapture = async (page: Page) => {
+      await page.evaluate("window.__phantomShowCapture('matron')");
+      await page.locator('.pc-capture').waitFor();
+      await page.waitForTimeout(700);
+    };
+    rows.push(...(await sweep(relayPhone, 'phantom-beam · RELAY · capture', ['HOLD: UV SURGE'], shot('phantom-beam-capture'), replayCapture)));
 
     // The hunt clock advances at most 0.1 s per rendered frame, so with software WebGL on a CI runner
     // the 60 s hunt takes minutes. The e2e stack runs Vite dev builds, which expose the engine: jump to
