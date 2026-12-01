@@ -86,9 +86,20 @@ function kill(proc: Proc, signal: NodeJS.Signals): void {
   }
 }
 
-export async function startServers(): Promise<Servers> {
+export const APPS = ['tether-deck', 'phantom-beam'] as const;
+export type AppName = (typeof APPS)[number];
+
+export interface Stack {
+  relayUrl: string;
+  /** Base URL of each started app, for example `http://localhost:41234`. */
+  apps: Partial<Record<AppName, string>>;
+  stop(): Promise<void>;
+}
+
+/** Starts the relay plus the given apps (dev servers, HTTP) on free ports. */
+export async function startStack(apps: readonly AppName[]): Promise<Stack> {
   const taken = new Set<number>();
-  const [relayPort, deckPort, phantomPort] = [await freePort(taken), await freePort(taken), await freePort(taken)];
+  const relayPort = await freePort(taken);
   const relayUrl = `http://localhost:${relayPort}`;
 
   const relay = start('signaling-relay', ['--filter', 'signaling-relay', 'exec', 'tsx', 'src/server.ts'], {
@@ -98,9 +109,12 @@ export async function startServers(): Promise<Servers> {
     RATE_ROOM_OPS_PER_MIN: '600',
   });
   const appEnv = { RELAY_URL: relayUrl, DEV_HTTPS: '0' };
-  const deck = start('tether-deck', ['--filter', 'tether-deck', 'exec', 'vite', '--port', String(deckPort), '--strictPort'], appEnv);
-  const phantom = start('phantom-beam', ['--filter', 'phantom-beam', 'exec', 'vite', '--port', String(phantomPort), '--strictPort'], appEnv);
-  const procs = [relay, deck, phantom];
+  const started: { app: AppName; port: number; proc: Proc }[] = [];
+  for (const app of apps) {
+    const port = await freePort(taken);
+    started.push({ app, port, proc: start(app, ['--filter', app, 'exec', 'vite', '--port', String(port), '--strictPort'], appEnv) });
+  }
+  const procs = [relay, ...started.map((s) => s.proc)];
 
   const stop = async () => {
     for (const proc of procs) kill(proc, 'SIGTERM');
@@ -111,12 +125,18 @@ export async function startServers(): Promise<Servers> {
   try {
     await Promise.all([
       waitForHttp(relay, `${relayUrl}/healthz`),
-      waitForHttp(deck, `http://localhost:${deckPort}/`),
-      waitForHttp(phantom, `http://localhost:${phantomPort}/`),
+      ...started.map((s) => waitForHttp(s.proc, `http://localhost:${s.port}/`)),
     ]);
   } catch (error) {
     await stop();
     throw error;
   }
-  return { relayUrl, deckUrl: `http://localhost:${deckPort}`, phantomUrl: `http://localhost:${phantomPort}`, stop };
+  const urls: Partial<Record<AppName, string>> = {};
+  for (const s of started) urls[s.app] = `http://localhost:${s.port}`;
+  return { relayUrl, apps: urls, stop };
+}
+
+export async function startServers(): Promise<Servers> {
+  const stack = await startStack(APPS);
+  return { relayUrl: stack.relayUrl, deckUrl: stack.apps['tether-deck']!, phantomUrl: stack.apps['phantom-beam']!, stop: stack.stop };
 }

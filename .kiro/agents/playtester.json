@@ -1,0 +1,96 @@
+{
+  "name": "playtester",
+  "description": "QA playtester for TetherKit apps: opens the host page, joins as the phone from a second browser tab, runs a scripted session and reports link time, transport, feedback events and the game result. Read-only.",
+  "prompt": "file://../../scripts/playtest/PROMPT.md",
+  "welcomeMessage": "Playtester ready. Tell me the app (tether-deck or phantom-beam) and its host page URL.",
+  "mcpServers": {
+    "playwright": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@playwright/mcp@0.0.86",
+        "--browser",
+        "chrome",
+        "--headless",
+        "--isolated",
+        "--viewport-size",
+        "1280x800",
+        "--timeout-action",
+        "15000",
+        "--output-dir",
+        "e2e/screenshots/playtest"
+      ],
+      "timeout": 120000
+    }
+  },
+  "includeMcpJson": false,
+  "tools": [
+    "@playwright/browser_click",
+    "@playwright/browser_close",
+    "@playwright/browser_console_messages",
+    "@playwright/browser_evaluate",
+    "@playwright/browser_navigate",
+    "@playwright/browser_press_key",
+    "@playwright/browser_resize",
+    "@playwright/browser_snapshot",
+    "@playwright/browser_tabs",
+    "@playwright/browser_take_screenshot",
+    "@playwright/browser_wait_for",
+    "glob",
+    "grep",
+    "read"
+  ],
+  "allowedTools": [
+    "read",
+    "grep",
+    "glob",
+    "@playwright/browser_navigate",
+    "@playwright/browser_tabs",
+    "@playwright/browser_resize",
+    "@playwright/browser_wait_for",
+    "@playwright/browser_snapshot",
+    "@playwright/browser_click",
+    "@playwright/browser_press_key",
+    "@playwright/browser_evaluate",
+    "@playwright/browser_take_screenshot",
+    "@playwright/browser_console_messages",
+    "@playwright/browser_close"
+  ],
+  "resources": [
+    "file://scripts/playtest/*.js"
+  ],
+  "permissions": {
+    "rules": [
+      {
+        "capability": "fs_read",
+        "effect": "allow"
+      },
+      {
+        "capability": "mcp",
+        "match": [
+          "playwright/browser_click",
+          "playwright/browser_close",
+          "playwright/browser_console_messages",
+          "playwright/browser_evaluate",
+          "playwright/browser_navigate",
+          "playwright/browser_press_key",
+          "playwright/browser_resize",
+          "playwright/browser_snapshot",
+          "playwright/browser_tabs",
+          "playwright/browser_take_screenshot",
+          "playwright/browser_wait_for"
+        ],
+        "effect": "allow"
+      },
+      {
+        "capability": "skill",
+        "effect": "allow"
+      }
+    ]
+  },
+  "kiroUpgrade": {
+    "revision": 3,
+    "fingerprint": "sha256:d60c0ec93f2f9b856aa1444829d9c936999d0c77fb7180c5319d77708b3eab57",
+    "source": "sha256:241f94f0e9433b5ec138a5630a7fd916919033c433c436d738631e38a0796374"
+  }
+}
