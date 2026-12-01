@@ -1,4 +1,4 @@
-import { DEFAULT_ICE_SERVERS, DEFAULT_P2P_TIMEOUT_MS, resolveSignalingUrl } from './config';
+import { DEFAULT_ICE_SERVERS, DEFAULT_P2P_TIMEOUT_MS, resolveSignalingUrl, validateIceServers } from './config';
 import { FeedbackDispatcher } from './feedback/dispatcher';
 import { WakeLockManager } from './feedback/wake-lock';
 import { ActionQueue, type ActionOutcome, type QueuedAction } from './link/action-queue';
@@ -164,6 +164,8 @@ export class TetherController {
   private running = false;
   /** The current signaling socket has joined the room (a refused join leaves it in none). */
   private inRoom = false;
+  /** Short-lived TURN servers from the relay's `joined` (controller-reliability Req 8). */
+  private relayIceServers: RTCIceServer[] = [];
   private readonly queue: ActionQueue | null;
   private expiryTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -489,6 +491,7 @@ export class TetherController {
     switch (message.t) {
       case 'joined':
         this.inRoom = true;
+        this.relayIceServers = validateIceServers(message.iceServers) ?? [];
         // Sent only to the phone that just claimed the room; a base64url secret of at most 64 chars.
         if (typeof message.resume === 'string' && /^[\w-]{1,64}$/.test(message.resume)) {
           this.saveResume(message.roomId, message.resume);
@@ -557,7 +560,7 @@ export class TetherController {
     this.rtc?.close();
     const session = new RtcSession({
       role: 'answerer',
-      iceServers: this.opts.iceServers,
+      iceServers: [...this.opts.iceServers, ...this.relayIceServers],
       sendSignal: (kind, data) =>
         this.signal?.send({ t: kind === 'answer' ? 'signal_answer' : kind === 'offer' ? 'signal_offer' : 'signal_ice', data }),
       onOpen: () => {

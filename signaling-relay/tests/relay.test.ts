@@ -294,6 +294,31 @@ describe('relay-issued ICE servers (controller-reliability Req 8)', () => {
     await host.next('peer_ready');
   });
 
+  it('mints again for a join after the cached set went stale, but never for an unknown code', async () => {
+    const minted: string[] = [];
+    let stale = false;
+    const minter: IceServerMinter = {
+      async mintIceServers(roomId) {
+        minted.push(roomId);
+        return TURN;
+      },
+      cached: () => (stale ? null : TURN),
+    };
+    const port = await startWith(minter);
+    const host = await Client.open(port);
+    host.send({ t: 'register_host', app: 'deck' });
+    const created = await host.next('room_created');
+    stale = true; // the phone joins more than TTL - 5 min after the host registered
+    const phone = await Client.open(port);
+    phone.send({ t: 'join_room', roomId: created.roomId, token: created.token });
+    expect((await phone.next('joined')).iceServers).toEqual(TURN);
+    expect(minted).toEqual([created.roomId, created.roomId]);
+    const stranger = await Client.open(port);
+    stranger.send({ t: 'join_room', roomId: 'ZZZZ22' });
+    expect(await stranger.error()).toBe('ROOM_NOT_FOUND');
+    expect(minted).toHaveLength(2);
+  });
+
   it('sends no iceServers without a TURN provider', async () => {
     const port = await start();
     const host = await Client.open(port);

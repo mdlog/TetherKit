@@ -214,3 +214,35 @@ describe('rate-limited join (pairing-security review follow-up)', () => {
     expect(c.getState().status).not.toBe('reconnecting');
   });
 });
+
+describe('relay-issued ICE servers on the phone (Req 8.2)', () => {
+  it('the answer session uses the configured servers plus the ones from joined', () => {
+    vi.useFakeTimers();
+    let config: RTCConfiguration | undefined;
+    vi.stubGlobal(
+      'RTCPeerConnection',
+      class {
+        constructor(c: RTCConfiguration) {
+          config = c;
+        }
+        async setRemoteDescription() {}
+        async createAnswer() {
+          return { type: 'answer', sdp: 'v=0' };
+        }
+        async setLocalDescription() {}
+        localDescription = null;
+        close() {}
+      },
+    );
+    const c = new TetherController({ signalingUrl: 'ws://relay.test/tether-signal', iceServers: [{ urls: 'stun:stun.example.com:3478' }] });
+    controller = c;
+    const internals = c as unknown as { running: boolean; signal: unknown; handleSignal(m: Record<string, unknown>): void };
+    internals.running = true;
+    internals.signal = { send: () => true, close() {}, bufferedAmount: 0 };
+    const issued = [{ urls: ['turn:turn.example.com:3478?transport=udp'], username: 'u', credential: 'c' }];
+    internals.handleSignal({ t: 'joined', roomId: 'ABC234', app: 'deck', iceServers: issued });
+    internals.handleSignal({ t: 'signal_offer', data: { type: 'offer', sdp: 'v=0' } });
+    expect(config?.iceServers).toEqual([{ urls: 'stun:stun.example.com:3478' }, ...issued]);
+    vi.unstubAllGlobals();
+  });
+});

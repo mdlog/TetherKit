@@ -5,6 +5,7 @@ import {
   buildJoinUrl,
   defaultControllerUrl,
   resolveSignalingUrl,
+  validateIceServers,
 } from './config';
 import { sanitizeVibrationPattern } from './feedback/vibration';
 import { MAX_LATENCY_SAMPLES, latencyStats, type LatencyStats } from './link/latency';
@@ -158,6 +159,8 @@ export class TetherHost {
   private active: Source | null = null;
   private pingId = 0;
   private negotiationStartedAt = 0;
+  /** Short-lived TURN servers from the relay's `room_created` (controller-reliability Req 8). */
+  private relayIceServers: RTCIceServer[] = [];
   private pairTimer: ReturnType<typeof setTimeout> | null = null;
   private latencySamples: number[] = [];
   private framesThisSecond = 0;
@@ -370,6 +373,7 @@ export class TetherHost {
   private handleSignal(message: ServerToClient): void {
     switch (message.t) {
       case 'room_created': {
+        this.relayIceServers = validateIceServers(message.iceServers) ?? [];
         const previous = this.loadRoom();
         const sentToken = typeof message.token === 'string' && message.token ? message.token : undefined;
         // A relay from before single-use pairing sends no `pairing` and no host key; its rooms
@@ -469,7 +473,7 @@ export class TetherHost {
     }
     const session = new RtcSession({
       role: 'offerer',
-      iceServers: this.options.iceServers,
+      iceServers: [...this.options.iceServers, ...this.relayIceServers],
       sendSignal: (kind, data) =>
         this.signal?.send({ t: kind === 'offer' ? 'signal_offer' : kind === 'answer' ? 'signal_answer' : 'signal_ice', data }),
       onOpen: () => {
@@ -546,16 +550,20 @@ export class TetherHost {
     this.store.set({ link: link === old ? next : link, linkHistory: linkHistory.map((r) => (r === old ? next : r)) });
   }
 
+  /** STUN and TURN URLs this host uses, and how many of them the relay issued. */
   private iceServerCounts(): LinkRecord['iceServers'] {
     let stun = 0;
     let turn = 0;
-    for (const server of this.options.iceServers) {
-      for (const url of Array.isArray(server.urls) ? server.urls : [server.urls]) {
+    let fromRelay = 0;
+    const urlsOf = (server: RTCIceServer) => (Array.isArray(server.urls) ? server.urls : [server.urls]);
+    for (const server of [...this.options.iceServers, ...this.relayIceServers]) {
+      for (const url of urlsOf(server)) {
         if (/^stun:/i.test(url)) stun++;
         else if (/^turns?:/i.test(url)) turn++;
       }
     }
-    return { stun, turn, fromRelay: 0 };
+    for (const server of this.relayIceServers) fromRelay += urlsOf(server).length;
+    return { stun, turn, fromRelay };
   }
 
   /** Every transport change starts the latency numbers afresh (Req 6.4). */

@@ -179,6 +179,30 @@ describe('host link record', () => {
   });
 });
 
+describe('relay-issued ICE servers (Req 8.2)', () => {
+  const ISSUED = [{ urls: 'turn:turn.example.com:3478?transport=udp', username: '1700003600:ABC234', credential: 'c' }];
+  const created = (iceServers: unknown) => ({ t: 'room_created', roomId: 'ABC234', hostKey: 'hk', token: 'tok', app: 'deck', resumed: false, ttlSec: 900, pairing: 'open', iceServers });
+
+  it('uses them after the configured ones, and counts them in the link record', () => {
+    const { host, internals } = makeHost();
+    internals.handleSignal(created(ISSUED));
+    internals.handleSignal({ t: 'peer_ready' });
+    expect(FakePC.last.config.iceServers).toEqual([{ urls: 'stun:stun.l.google.com:19302' }, ...ISSUED]);
+    internals.handleSignal({ t: 'use_relay', reason: 'ice-failed' });
+    expect(host.getState().link!.iceServers).toEqual({ stun: 1, turn: 1, fromRelay: 1 });
+  });
+
+  it('ignores servers that break the rules, with one warning', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { internals } = makeHost();
+    internals.handleSignal(created([{ urls: 'http://evil.example' }]));
+    internals.handleSignal({ t: 'peer_ready' });
+    expect(FakePC.last.config.iceServers).toEqual([{ urls: 'stun:stun.l.google.com:19302' }]);
+    expect(warn).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
+  });
+});
+
 describe('host latency samples', () => {
   it('keeps the last 60 RTT/2 samples and publishes p50, p95, min and n once per tick', () => {
     const { host, internals, hello, pong } = makeHost();

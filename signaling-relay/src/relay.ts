@@ -187,14 +187,22 @@ export function createRelay(config: RelayConfig, deps: RelayDeps = {}): Relay {
         const resume = secretField(msg.resume);
         // A token that is sent but malformed must not count as "no token" (that would claim by code).
         const badToken = msg.token !== undefined && token === undefined;
-        // The host's registration minted this room's servers; a join never waits for a mint.
-        const iceServers = turn?.cached(msg.roomId) ?? null;
-        const result = rooms.joinRoom(peer, msg.roomId, {
-          ...(token || badToken ? { token: token ?? '' } : {}),
-          ...(resume ? { resume } : {}),
-          ...(iceServers ? { iceServers } : {}),
-        });
-        if (!result.ok) fail(result.code, result.message);
+        const roomId = msg.roomId;
+        const join = (iceServers: IceServerConfig[] | null) => {
+          if (!connections.has(conn)) return; // the phone left while the credentials were minted
+          const result = rooms.joinRoom(peer, roomId, {
+            ...(token || badToken ? { token: token ?? '' } : {}),
+            ...(resume ? { resume } : {}),
+            ...(iceServers ? { iceServers } : {}),
+          });
+          if (!result.ok) fail(result.code, result.message);
+        };
+        // The host's registration usually minted this room's servers already. When that set went
+        // stale (a phone rejoining late in a long session), mint again, but only for a live code:
+        // a guessed code must not cost a call to the TURN provider. The join itself decides later.
+        const cached = turn?.cached(roomId) ?? null;
+        if (!turn || cached || !rooms.isCurrentCode(roomId)) join(cached);
+        else void turn.mintIceServers(roomId).then(join, () => join(null));
         return;
       }
 

@@ -128,6 +128,11 @@ export class RoomManager {
     return this.rooms.size;
   }
 
+  /** True when `code` is a room's current pairing code (not retired, not unknown). */
+  isCurrentCode(code: string): boolean {
+    return this.codes.get(code)?.code === code;
+  }
+
   registerHost(peer: Peer, app: string, resume?: { roomId: string; hostKey: string }): RoomResult {
     this.leave(peer);
     const existing = resume ? this.codes.get(resume.roomId) : undefined;
