@@ -47,8 +47,19 @@ export { BroadcastLink, isBroadcastSupported } from './transport/broadcast-link'
 export { SignalingClient } from './transport/signaling-client';
 
 // Sessions
-export { TetherHost, type HostState, type HostStatus, type PairingRefusals, type TetherHostOptions } from './host';
+export { TetherHost, type HostState, type HostStatus, type LinkRecord, type PairingRefusals, type TetherHostOptions } from './host';
 export { ActionQueue, type ActionOutcome, type QueuedAction } from './link/action-queue';
+export { latencyStats, type LatencyStats } from './link/latency';
+export {
+  summarizeCandidate,
+  type CandidateCounts,
+  type CandidateProtocol,
+  type CandidateSummary,
+  type CandidateType,
+  type IceErrorRecord,
+  type RtcDiagnostics,
+  type SelectedPair,
+} from './transport/diagnostics';
 export {
   TetherController,
   type ActionOutcomeEvent,

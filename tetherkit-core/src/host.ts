@@ -7,6 +7,7 @@ import {
   resolveSignalingUrl,
 } from './config';
 import { sanitizeVibrationPattern } from './feedback/vibration';
+import { MAX_LATENCY_SAMPLES, latencyStats, type LatencyStats } from './link/latency';
 import { decodeMessage, encodeMessage } from './protocol/codec';
 import { FrameOrderGuard } from './protocol/seq-guard';
 import {
@@ -21,6 +22,7 @@ import {
   type TransportMode,
 } from './protocol/types';
 import { BroadcastLink, isBroadcastSupported } from './transport/broadcast-link';
+import type { RtcDiagnostics, SelectedPair } from './transport/diagnostics';
 import { RtcSession, isWebRtcSupported } from './transport/rtc-session';
 import type { LinkChannel, PairingRefusal, PairingState, ServerToClient } from './transport/signal-types';
 import { SignalingClient } from './transport/signaling-client';
@@ -50,6 +52,23 @@ export interface PairingRefusals {
   lastReason: PairingRefusal | null;
 }
 
+/** Why the phone link is on the relay, or which candidate pair P2P chose (controller-reliability Req 5). */
+export interface LinkRecord {
+  at: number;
+  transport: TransportMode;
+  fallback?: {
+    reason: string;
+    decidedBy: 'host' | 'phone';
+    /** ms from the start of negotiation to the fallback. */
+    afterMs: number;
+    /** What the WebRTC session saw; null when there was no RTCPeerConnection. */
+    session: RtcDiagnostics | null;
+  };
+  pair?: SelectedPair;
+  /** Configured STUN and TURN URLs; `fromRelay` counts servers the relay issued. */
+  iceServers: { stun: number; turn: number; fromRelay: number };
+}
+
 export interface HostState {
   status: HostStatus;
   /** Transport of the active controller link. */
@@ -64,6 +83,11 @@ export interface HostState {
   /** Set while the Split-View emulator is open. */
   emulatorUrl: string | null;
   latencyMs: number | null;
+  /** p50, p95, min and count of the current link's last 60 RTT/2 samples; updated once per second. */
+  latencyStats: LatencyStats | null;
+  /** The current phone link's record, and the last 5 for this page session, newest first. */
+  link: LinkRecord | null;
+  linkHistory: LinkRecord[];
   sensorHz: number;
   device: DeviceInfo | null;
   controllerStatus: StatusMessage | null;
@@ -133,6 +157,9 @@ export class TetherHost {
   };
   private active: Source | null = null;
   private pingId = 0;
+  private negotiationStartedAt = 0;
+  private pairTimer: ReturnType<typeof setTimeout> | null = null;
+  private latencySamples: number[] = [];
   private framesThisSecond = 0;
 
   constructor(options: TetherHostOptions) {
@@ -154,6 +181,9 @@ export class TetherHost {
       signalingOnline: false,
       emulatorUrl: null,
       latencyMs: null,
+      latencyStats: null,
+      link: null,
+      linkHistory: [],
       sensorHz: 0,
       device: null,
       controllerStatus: null,
@@ -210,7 +240,7 @@ export class TetherHost {
     this.signal?.close();
     this.signal = null;
     this.stopEmulator();
-    this.store.set({ status: 'idle', signalingOnline: false, transport: null });
+    this.setTransport(null, { status: 'idle', signalingOnline: false });
   }
 
   /** Opens the BroadcastChannel loopback and returns the iframe URL for the virtual phone. */
@@ -431,6 +461,7 @@ export class TetherHost {
 
   private beginNegotiation(): void {
     this.teardownRemote();
+    this.negotiationStartedAt = Date.now();
     if (!this.active) this.store.set({ status: 'negotiating' });
     if (!isWebRtcSupported()) {
       this.activateRelay(true, 'webrtc-unsupported');
@@ -448,7 +479,18 @@ export class TetherHost {
           // We already committed to the relay for this session; keep it simple.
           session.close();
           if (this.rtc === session) this.rtc = null;
+          return;
         }
+        const record: LinkRecord = { at: Date.now(), transport: 'p2p', iceServers: this.iceServerCounts() };
+        this.recordLink(record);
+        // getStats names the chosen pair once ICE has settled (Req 5.3).
+        if (this.pairTimer) clearTimeout(this.pairTimer);
+        this.pairTimer = setTimeout(() => {
+          this.pairTimer = null;
+          void session.selectedPair().then((pair) => {
+            if (pair && this.rtc === session) this.replaceLink(record, { ...record, pair });
+          });
+        }, 1000);
       },
       onMessage: (ch, data) => {
         if (!this.relay) this.handleIncoming('remote', ch, data);
@@ -471,20 +513,67 @@ export class TetherHost {
   private activateRelay(notifyPeer: boolean, reason: string): void {
     if (this.p2pTimer) clearTimeout(this.p2pTimer);
     this.p2pTimer = null;
+    const session = this.rtc?.diagnostics ?? null;
     if (this.rtc) {
       this.rtc.close();
       this.rtc = null;
     }
     if (this.relay) return;
     this.relay = true;
+    const now = Date.now();
+    this.recordLink({
+      at: now,
+      transport: 'ws-relay',
+      fallback: {
+        // The phone's reason (use_relay) is capped at 64 characters by the relay; cap it here too.
+        reason: reason.slice(0, 64),
+        decidedBy: notifyPeer ? 'host' : 'phone',
+        afterMs: this.negotiationStartedAt ? Math.max(0, now - this.negotiationStartedAt) : 0,
+        session,
+      },
+      iceServers: this.iceServerCounts(),
+    });
     if (notifyPeer) this.signal?.send({ t: 'use_relay', reason });
-    if (this.active === 'remote') this.store.set({ transport: 'ws-relay' });
+    if (this.active === 'remote') this.setTransport('ws-relay');
+  }
+
+  private recordLink(record: LinkRecord): void {
+    this.store.set({ link: record, linkHistory: [record, ...this.store.get().linkHistory].slice(0, 5) });
+  }
+
+  private replaceLink(old: LinkRecord, next: LinkRecord): void {
+    const { link, linkHistory } = this.store.get();
+    this.store.set({ link: link === old ? next : link, linkHistory: linkHistory.map((r) => (r === old ? next : r)) });
+  }
+
+  private iceServerCounts(): LinkRecord['iceServers'] {
+    let stun = 0;
+    let turn = 0;
+    for (const server of this.options.iceServers) {
+      for (const url of Array.isArray(server.urls) ? server.urls : [server.urls]) {
+        if (/^stun:/i.test(url)) stun++;
+        else if (/^turns?:/i.test(url)) turn++;
+      }
+    }
+    return { stun, turn, fromRelay: 0 };
+  }
+
+  /** Every transport change starts the latency numbers afresh (Req 6.4). */
+  private setTransport(transport: TransportMode | null, patch: Partial<HostState> = {}): void {
+    if (transport !== this.store.get().transport) {
+      this.latencySamples = [];
+      this.store.set({ ...patch, transport, latencyMs: null, latencyStats: null });
+    } else {
+      this.store.set({ ...patch, transport });
+    }
   }
 
   /** Forget the phone link (WebRTC + relay). The emulator link is unaffected. */
   private teardownRemote(): void {
     if (this.p2pTimer) clearTimeout(this.p2pTimer);
     this.p2pTimer = null;
+    if (this.pairTimer) clearTimeout(this.pairTimer);
+    this.pairTimer = null;
     this.rtc?.close();
     this.rtc = null;
     this.relay = false;
@@ -522,7 +611,7 @@ export class TetherHost {
     if (newSession) this.guard.reset();
     this.active = source;
     const transport = this.transportOf(source);
-    this.store.set({ status: 'connected', transport, error: null });
+    this.setTransport(transport, { status: 'connected', error: null });
     this.events.emit('connect', transport);
   }
 
@@ -535,9 +624,8 @@ export class TetherHost {
       this.activate(other, true);
       return;
     }
-    this.store.set({
+    this.setTransport(null, {
       status: this.room ? 'waiting' : this.signal ? 'connecting' : 'offline',
-      transport: null,
       latencyMs: null,
       sensorHz: 0,
       device: null,
@@ -581,6 +669,8 @@ export class TetherHost {
       case 'pong': {
         const sample = (performance.now() - message.t) / 2;
         if (sample >= 0 && sample < 10_000) {
+          this.latencySamples.push(sample);
+          if (this.latencySamples.length > MAX_LATENCY_SAMPLES) this.latencySamples.shift();
           const prev = this.store.get().latencyMs;
           const smoothed = prev === null ? sample : prev * 0.7 + sample * 0.3;
           this.store.set({ latencyMs: Math.round(smoothed * 10) / 10 });
@@ -596,7 +686,7 @@ export class TetherHost {
   }
 
   private tick(): void {
-    this.store.set({ sensorHz: this.framesThisSecond });
+    this.store.set({ sensorHz: this.framesThisSecond, latencyStats: latencyStats(this.latencySamples) });
     this.framesThisSecond = 0;
     if (this.active && !this.isFresh(this.active)) {
       this.deactivate();
