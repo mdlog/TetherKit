@@ -9,6 +9,7 @@ import { capturedKinds } from '../src/shared/phantom-protocol';
 import { jarSlots, newCaptures } from '../src/controller/jars';
 import { capturePoint } from '../src/host/capture-path';
 import { waver } from '../src/host/flicker';
+import { RELIGHT_AFTER_SEC, SNUFF_DISTANCE, stepCandle, type CandleState } from '../src/host/candles';
 import type { Vec3 } from '../src/host/game/types';
 
 const ahead = { x: 0, y: 0, z: -1 };
@@ -124,5 +125,42 @@ describe('flicker stays under 3 flashes a second (G2.5)', () => {
       expect(waver(t, 3)).toBeGreaterThanOrEqual(0);
       expect(waver(t, -1)).toBe(1);
     }
+  });
+});
+
+describe('candles that react to entities (G2.4)', () => {
+  const run = (c: CandleState, nearest: number, seconds: number): CandleState => {
+    let state = c;
+    for (let t = 0; t < seconds - 1e-9; t += 1 / 60) state = stepCandle(state, nearest, 1 / 60);
+    return state;
+  };
+
+  it('an entity within 2.5 m puts a lit candle out within half a second', () => {
+    expect([SNUFF_DISTANCE, RELIGHT_AFTER_SEC]).toEqual([2.5, 3]);
+    expect(run({ flame: 1, outFor: 0 }, 1, 0.5).flame).toBe(0);
+    expect(run({ flame: 1, outFor: 0 }, 2.6, 0.5).flame).toBe(1);
+  });
+
+  it('stays out for 3 s after the entity leaves, then is fully lit within another second', () => {
+    const out = run({ flame: 1, outFor: 0 }, 1, 0.5);
+    const waited = run(out, 50, 2.9);
+    expect(waited.flame).toBe(0);
+    expect(run(waited, Number.NaN, 1.1).flame).toBe(1);
+  });
+
+  it('the flame stays between 0 and 1 whatever the distances and steps', () => {
+    fc.assert(
+      fc.property(
+        fc.array(fc.tuple(fc.oneof(fc.double({ min: 0, max: 10, noNaN: true }), fc.constant(Number.NaN), fc.constant(Number.POSITIVE_INFINITY)), fc.double({ min: 0, max: 0.1, noNaN: true })), { maxLength: 300 }),
+        (steps) => {
+          let c: CandleState = { flame: 1, outFor: 0 };
+          for (const [nearest, dt] of steps) {
+            c = stepCandle(c, nearest, dt);
+            expect(c.flame).toBeGreaterThanOrEqual(0);
+            expect(c.flame).toBeLessThanOrEqual(1);
+          }
+        },
+      ),
+    );
   });
 });

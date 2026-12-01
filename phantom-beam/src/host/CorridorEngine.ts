@@ -5,6 +5,7 @@
  */
 import * as THREE from 'three';
 import type { EntityKind } from '../shared/phantom-protocol';
+import { stepCandle, type CandleState } from './candles';
 import { capturePoint } from './capture-path';
 import { waver } from './flicker';
 import { createGhostMaterial } from './ghost-material';
@@ -116,7 +117,8 @@ export class CorridorEngine {
   private readonly spot: THREE.SpotLight;
   private readonly spotTarget = new THREE.Object3D();
   private readonly beam: THREE.Mesh<THREE.ConeGeometry, THREE.ShaderMaterial>;
-  private readonly candles: Array<{ light: THREE.PointLight; flame: THREE.Sprite; seed: number }> = [];
+  /** `x`/`z`: where the candle stands on the floor; `state`: lit or snuffed (haunting G2.4). */
+  private readonly candles: Array<{ light: THREE.PointLight; flame: THREE.Sprite; seed: number; x: number; z: number; state: CandleState }> = [];
   private readonly doorLight: THREE.PointLight;
   private readonly dust: THREE.Points;
   private readonly ghostViews = new Map<number, GhostView>();
@@ -323,10 +325,19 @@ export class CorridorEngine {
     this.beam.material.uniforms.uOpacity!.value = (0.08 + this.uvBlend * 0.1) * flicker;
 
     for (const candle of this.candles) {
+      // An entity passing close snuffs the candle; it relights a few seconds later. Measured on the
+      // floor plane: entities float 1.3–1.7 m up, the flames sit 0.4 m up.
+      let nearest = Number.POSITIVE_INFINITY;
+      for (const ghost of this.game.ghosts) {
+        if (ghost.state === 'banished') continue;
+        nearest = Math.min(nearest, Math.hypot(ghost.pos.x - candle.x, ghost.pos.z - candle.z));
+      }
+      candle.state = stepCandle(candle.state, nearest, dt);
       // A slow sway plus a shimmer too small (±4%) to count as a flash.
-      const f = 0.62 + 0.38 * waver(t, 1, candle.seed) + Math.sin(t * 23 + candle.seed * 3) * 0.03;
+      const f = (0.62 + 0.38 * waver(t, 1, candle.seed) + Math.sin(t * 23 + candle.seed * 3) * 0.03) * candle.state.flame;
       candle.light.intensity = 2.6 * f;
       candle.flame.scale.setScalar(0.22 * f);
+      candle.flame.visible = candle.state.flame > 0.01;
     }
     this.doorLight.intensity = 4 + Math.sin(t * 0.8) * 2 + (this.game.emf > 0.75 ? 3 * (1 - waver(t, 1, 7)) : 0);
 
@@ -700,7 +711,7 @@ export class CorridorEngine {
       const light = new THREE.PointLight(0xff9a3c, 2.6, 7, 2);
       light.position.set(x, 0.55, z);
       this.scene.add(light);
-      this.candles.push({ light, flame, seed });
+      this.candles.push({ light, flame, seed, x, z, state: { flame: 1, outFor: 0 } });
     }
   }
 
