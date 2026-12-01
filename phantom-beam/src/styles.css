@@ -224,7 +224,8 @@ body {
 }
 .pb-leds i.on:nth-child(5) {
   background: #ff2a4a;
-  animation: pb-blink 0.3s steps(2) infinite;
+  /* 0.36 s: under 3 blinks a second (haunting G2.5). */
+  animation: pb-blink 0.36s steps(2) infinite;
 }
 .pb-spacer {
   flex: 1;
@@ -483,7 +484,8 @@ body.is-controller {
   box-shadow: 0 0 14px var(--led);
 }
 .emf__led.is-blink {
-  animation: pb-blink 0.25s steps(2) infinite;
+  /* 0.36 s: under 3 blinks a second (haunting G2.5). */
+  animation: pb-blink 0.36s steps(2) infinite;
 }
 .emf__readout {
   display: flex;
@@ -811,6 +813,15 @@ body.is-controller {
 }
 .pc-light.is-uv {
   opacity: calc(0.55 + var(--pc-progress, 0) * 0.35);
+}
+/* Fast Geiger clicks: a steady edge glow in the EMF level's colour instead of a flash per click. */
+.pc-light.is-emf {
+  opacity: var(--pc-emf-glow, 0);
+  mix-blend-mode: normal;
+  background: radial-gradient(ellipse at center, transparent 52%, var(--pc-emf-color, #39ff88) 135%);
+  transition:
+    opacity 0.3s linear,
+    background 0.3s linear;
 }
 .pc-light.is-uv.is-locked {
   opacity: calc(0.75 + var(--pc-progress, 0) * 0.25);

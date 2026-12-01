@@ -44,7 +44,7 @@
 
 1. WHEN EMF > 0.15, THE phone SHALL light LED segments (thresholds 0.15 / 0.35 / 0.55 / 0.75 / 0.90, green → red with the top segment blinking) and move an analog needle.
 2. WHEN EMF > 0.15, THE phone SHALL play Geiger clicks as a Poisson process whose rate rises from 1.5 to ~32 clicks/s, so intervals shorten as EMF rises.
-3. EACH click SHALL produce an audio tick and an edge-glow pulse. WHEN EMF > 0.3, THE phone SHALL also buzz the motor (Android), at most every 70 ms.
+3. EACH click SHALL produce an audio tick. WHILE the click rate is at most 3 per second, EACH click SHALL also produce an edge-glow pulse, at most 3 pulses in any second; above that rate, THE phone SHALL instead show a steady edge glow in the EMF level's colour whose strength (0.12 to 0.5) follows the rate. WHEN EMF > 0.3, THE phone SHALL also buzz the motor (Android), at most every 70 ms. *(Changed outside Kiro, 2026-12-01, by the phantom-haunting upgrade: no light on either screen flashes more than 3 times a second. Before: an edge-glow pulse on every click.)*
 
 ### Requirement 4 — UV Surge banishment (FR-PHAN-04)
 

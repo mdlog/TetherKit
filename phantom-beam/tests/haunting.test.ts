@@ -8,6 +8,7 @@ import { createGame, snapshot, startGame, stepGame } from '../src/host/game/sess
 import { capturedKinds } from '../src/shared/phantom-protocol';
 import { jarSlots, newCaptures } from '../src/controller/jars';
 import { capturePoint } from '../src/host/capture-path';
+import { waver } from '../src/host/flicker';
 import type { Vec3 } from '../src/host/game/types';
 
 const ahead = { x: 0, y: 0, z: -1 };
@@ -90,3 +91,38 @@ function distanceToSegment(p: Vec3, a: Vec3, b: Vec3): number {
   const dz = p.z - (a.z + ab.z * u);
   return Math.sqrt(dx * dx + dy * dy + dz * dz);
 }
+
+describe('flicker stays under 3 flashes a second (G2.5)', () => {
+  it('waver dips at most 3 times in any second and stays in [1 - depth, 1]', () => {
+    fc.assert(
+      fc.property(
+        fc.double({ min: 0, max: 1000, noNaN: true }),
+        fc.double({ min: 0.05, max: 1, noNaN: true }),
+        fc.integer({ min: -1000, max: 1000 }),
+        (t0, depth, seed) => {
+          const half = 1 - depth / 2;
+          let dips = 0;
+          let prev = waver(t0, depth, seed);
+          for (let i = 0; i <= 1000; i++) {
+            const v = waver(t0 + i / 1000, depth, seed);
+            expect(v).toBeGreaterThanOrEqual(1 - depth - 1e-12);
+            expect(v).toBeLessThanOrEqual(1 + 1e-12);
+            if (prev >= half && v < half) dips++;
+            prev = v;
+          }
+          expect(dips).toBeLessThanOrEqual(3);
+        },
+      ),
+      { numRuns: 200 },
+    );
+  });
+
+  it('waver clamps depth and treats non-finite input as no flicker', () => {
+    expect(waver(Number.NaN, 0.5)).toBe(1);
+    expect(waver(1, Number.POSITIVE_INFINITY)).toBe(1);
+    for (let t = 0; t < 5; t += 0.01) {
+      expect(waver(t, 3)).toBeGreaterThanOrEqual(0);
+      expect(waver(t, -1)).toBe(1);
+    }
+  });
+});

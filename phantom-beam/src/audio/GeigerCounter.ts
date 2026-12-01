@@ -4,11 +4,40 @@ import { EMF_THRESHOLDS } from '../shared/phantom-protocol';
 /** Below this EMF the counter stays silent (FR-PHAN-03). */
 export const GEIGER_THRESHOLD = EMF_THRESHOLDS[0];
 
+const LEVEL_COLORS = ['#39ff88', '#b6ff3b', '#ffd23b', '#ff8a2a', '#ff2a4a'];
+
 /** Clicks per second for a given EMF: 0 below the threshold, then 1.5 -> ~32 Hz. */
 export function geigerRate(emf: number): number {
   if (!(emf > GEIGER_THRESHOLD)) return 0;
   const k = Math.min(1, (emf - GEIGER_THRESHOLD) / (1 - GEIGER_THRESHOLD));
   return 1.5 + 30 * Math.pow(k, 1.6);
+}
+
+/** The flash rule (haunting G2.5): at most 3 edge pulses a second. */
+export const MAX_PULSES_PER_SEC = 3;
+/** Shortest time between two edge pulses, so clicks that bunch up still flash at most 3 times a second. */
+const MIN_PULSE_GAP_MS = 334;
+const TOP_RATE = 31.5;
+
+/**
+ * 'pulse': one edge pulse per click (rate at most 3 a second).
+ * 'steady': clicks are too fast to flash, so the phone glows steadily instead.
+ */
+export function glowMode(emf: number): 'pulse' | 'steady' {
+  return geigerRate(emf) > MAX_PULSES_PER_SEC ? 'steady' : 'pulse';
+}
+
+/** Strength of the steady glow: 0 while pulsing, then 0.12 rising to 0.5 with the click rate. */
+export function steadyGlow(emf: number): number {
+  if (glowMode(emf) === 'pulse') return 0;
+  const k = Math.min(1, (geigerRate(emf) - MAX_PULSES_PER_SEC) / (TOP_RATE - MAX_PULSES_PER_SEC));
+  return 0.12 + 0.38 * k;
+}
+
+/** The EMF level colour (green to red) for the steady glow. */
+export function emfColor(emf: number): string {
+  const level = EMF_THRESHOLDS.filter((t) => emf > t).length;
+  return LEVEL_COLORS[Math.max(0, level - 1)]!;
 }
 
 /** Heartbeat BPM for a given EMF: silent below 0.35, then 64 -> 128. */
@@ -30,13 +59,13 @@ export function creakPan(pan: number, rand: () => number = Math.random): number 
   return Math.max(-1, Math.min(1, p * 0.8 + (rand() * 2 - 1) * 0.2));
 }
 
-const LEVEL_COLORS = ['#39ff88', '#b6ff3b', '#ffd23b', '#ff8a2a', '#ff2a4a'];
 
 /**
  * Phone-side Geiger counter. Clicks follow a Poisson process whose rate rises
  * with EMF, so intervals shorten as a ghost gets closer. Each click is an
- * audio tick + edge-glow pulse; on Android it also buzzes the motor
- * (rate-limited so the motor is not flooded).
+ * audio tick; while clicks are slow it is also an edge-glow pulse (at most 3 a
+ * second, see `glowMode`); on Android it also buzzes the motor (rate-limited so
+ * the motor is not flooded).
  *
  * The same loop drives a heartbeat (a double thump) whose tempo rises with EMF
  * and which leans stereo toward where the beam points — you feel the ghost
@@ -48,9 +77,13 @@ export class GeigerCounter {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private beatTimer: ReturnType<typeof setTimeout> | null = null;
   private lastBuzz = 0;
+  private lastPulse = Number.NEGATIVE_INFINITY;
   private running = false;
 
-  constructor(private readonly feedback: FeedbackDispatcher) {}
+  constructor(
+    private readonly feedback: FeedbackDispatcher,
+    private readonly now: () => number = () => performance.now(),
+  ) {}
 
   setEmf(emf: number): void {
     const wasSilent = geigerRate(this.emf) === 0;
@@ -117,10 +150,12 @@ export class GeigerCounter {
 
   private click(): void {
     const emf = this.emf;
-    const level = EMF_THRESHOLDS.filter((t) => emf > t).length;
     this.feedback.synth.play('tick', 0.35 + emf * 0.65);
-    this.feedback.pulse(0.06 + emf * 0.34, LEVEL_COLORS[Math.max(0, level - 1)]);
-    const now = performance.now();
+    const now = this.now();
+    if (glowMode(emf) === 'pulse' && now - this.lastPulse >= MIN_PULSE_GAP_MS) {
+      this.lastPulse = now;
+      this.feedback.pulse(0.06 + emf * 0.34, emfColor(emf));
+    }
     if (emf > 0.3 && now - this.lastBuzz > 70) {
       this.lastBuzz = now;
       this.feedback.buzz(Math.round(8 + emf * 22));

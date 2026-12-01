@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { ControllerState, TetherController } from 'tetherkit-core';
 import { ActionButton, ControllerStatusBar, HoldButton, LinkNotice, PoseDot, TouchPad, useSyncState } from 'tetherkit-core/react';
-import { GeigerCounter, leanFromAim } from '../audio/GeigerCounter';
+import { GeigerCounter, emfColor, leanFromAim, steadyGlow } from '../audio/GeigerCounter';
 import { PhantomAction, capturedKinds, formatTime, initialPhantomSync, type EntityKind, type ScareKind } from '../shared/phantom-protocol';
 import { scareFaceUrl } from '../shared/scare-face';
 import { CaptureOverlay, SEAL_MS } from './CaptureOverlay';
@@ -160,13 +160,16 @@ export function PhantomController({ controller, state }: PhantomControllerProps)
   const act = { controller, state };
   // The screen itself is a light source in a dark room: UV while surging, blood red on contact.
   const uvOn = playing && state.primaryHeld;
-  const lightClass = sync.touching && playing ? 'is-touch' : uvOn ? (sync.locked ? 'is-uv is-locked' : 'is-uv') : '';
+  // Fast Geiger clicks no longer flash the edges (at most 3 flashes a second): the phone glows steadily instead.
+  const emfGlow = steadyGlow(emf);
+  const lightClass =
+    sync.touching && playing ? 'is-touch' : uvOn ? (sync.locked ? 'is-uv is-locked' : 'is-uv') : emfGlow > 0 ? 'is-emf' : '';
 
   return (
     <div className={`pc ${sync.touching ? 'pc--touching' : ''}`}>
       <div
         className={`pc-light ${lightClass}`}
-        style={{ '--pc-progress': String(sync.progress) } as CSSProperties}
+        style={{ '--pc-progress': String(sync.progress), '--pc-emf-glow': String(emfGlow), '--pc-emf-color': emfColor(emf) } as CSSProperties}
         aria-hidden
       />
       {phoneScare && (

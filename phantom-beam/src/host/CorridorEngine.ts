@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import type { EntityKind } from '../shared/phantom-protocol';
 import { capturePoint } from './capture-path';
+import { waver } from './flicker';
 import { aimDirection } from './game/emf';
 import { createGame, eyeOf, startGame, stepGame, walkedOf } from './game/session';
 import type { GameEvent, GameState, Ghost } from './game/types';
@@ -255,18 +256,20 @@ export class CorridorEngine {
 
     this.uvBlend += ((this.game.uvActive ? 1 : 0) - this.uvBlend) * (1 - Math.exp(-dt * 8));
     const lowSanity = this.game.phase === 'playing' ? 1 - this.game.sanity / 100 : 0;
-    const flicker = 1 - Math.random() * (0.02 + lowSanity * 0.25) * (Math.random() < 0.08 + lowSanity * 0.2 ? 1 : 0.1);
+    // Smooth and slow (haunting G2.5): deeper as sanity falls, never more than 3 dips a second.
+    const flicker = waver(t, 0.03 + lowSanity * 0.25, 1);
     this.spot.color.copy(WARM).lerp(UV, this.uvBlend);
     this.spot.intensity = (170 + this.uvBlend * 90) * flicker;
     this.beam.material.uniforms.uColor!.value.copy(this.spot.color);
     this.beam.material.uniforms.uOpacity!.value = (0.08 + this.uvBlend * 0.1) * flicker;
 
     for (const candle of this.candles) {
-      const f = 0.75 + Math.sin(t * 9 + candle.seed) * 0.12 + Math.sin(t * 23 + candle.seed * 3) * 0.08 + Math.random() * 0.05;
+      // A slow sway plus a shimmer too small (±4%) to count as a flash.
+      const f = 0.62 + 0.38 * waver(t, 1, candle.seed) + Math.sin(t * 23 + candle.seed * 3) * 0.03;
       candle.light.intensity = 2.6 * f;
       candle.flame.scale.setScalar(0.22 * f);
     }
-    this.doorLight.intensity = 4 + Math.sin(t * 0.8) * 2 + (this.game.emf > 0.75 ? Math.random() * 3 : 0);
+    this.doorLight.intensity = 4 + Math.sin(t * 0.8) * 2 + (this.game.emf > 0.75 ? 3 * (1 - waver(t, 1, 7)) : 0);
 
     this.updateDust(dt);
     this.syncGhosts(t);
