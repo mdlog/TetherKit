@@ -2,10 +2,10 @@
  * Phone controller layout guard: tether-protocol Req 13, phantom-beam Req 10, tether-deck Req 6.
  * Run with `pnpm test:layout` from the repo root.
  */
-import { expect, test } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { ROWS_ATTACHMENT, openHost, openPhone, sweep, waitForHostLink, type LayoutRow } from '../src/layout';
+import { expect, test } from '../src/fixtures';
+import { ROWS_ATTACHMENT, joinUrl, openHost, openPhone, reopenPairing, sweep, waitForHostLink, type LayoutRow } from '../src/layout';
 
 const SHOTS = fileURLToPath(new URL('../screenshots/', import.meta.url));
 mkdirSync(SHOTS, { recursive: true });
@@ -33,10 +33,8 @@ test('phantom-beam controller: P2P lobby, P2P hunt, RELAY hunt', async ({ browse
   const rows: LayoutRow[] = [];
   try {
     const host = await openHost(browser, `${phantom}/`, 'phantom-beam');
-    const join = `${phantom}/control?room=${host.room.roomId}&token=${host.room.token}`;
-
     const phone = await openPhone(browser);
-    await phone.goto(join);
+    await phone.goto(joinUrl(phantom, host.room));
     await phone.getByRole('button', { name: 'Connect & Enable Sensors' }).click();
     await expect(phone.getByRole('button', { name: /^START HUNT/ })).toBeEnabled({ timeout: 20_000 });
     // Chrome has the Vibration API, so the haptic test names the motor (Req 13.5).
@@ -49,9 +47,11 @@ test('phantom-beam controller: P2P lobby, P2P hunt, RELAY hunt', async ({ browse
     rows.push(...(await sweep(phone, 'phantom-beam · P2P · hunt', ['HOLD: UV SURGE'])));
     await phone.context().close();
 
-    // Same room, a phone whose P2P is blocked: the link falls back to the relay and the badge says RELAY.
+    // Same room, a different phone whose P2P is blocked: the QR is single-use, so the host pairs a
+    // different phone first. The link falls back to the relay and the badge says RELAY.
+    const next = await reopenPairing(host, 'phantom-beam');
     const relayPhone = await openPhone(browser, { blockP2P: true });
-    await relayPhone.goto(join);
+    await relayPhone.goto(joinUrl(phantom, next));
     await relayPhone.getByRole('button', { name: 'Connect & Enable Sensors' }).click();
     await waitForHostLink(host.page, /RELAY/);
     await expect(relayPhone.getByRole('button', { name: /^HOLD: UV SURGE/ })).toBeEnabled({ timeout: 15_000 });
@@ -85,7 +85,7 @@ test('tether-deck controller: P2P slides', async ({ browser }) => {
   const { deck } = urls();
   const host = await openHost(browser, `${deck}/`, 'tether-deck');
   const phone = await openPhone(browser);
-  await phone.goto(`${deck}/control?room=${host.room.roomId}&token=${host.room.token}`);
+  await phone.goto(joinUrl(deck, host.room));
   await phone.getByRole('button', { name: 'Connect & Enable Sensors' }).click();
   await waitForHostLink(host.page, /P2P|RELAY/);
   await expect(phone.locator('.dc')).toBeVisible();

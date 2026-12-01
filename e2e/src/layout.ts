@@ -120,7 +120,27 @@ export async function sweep(
 
 export interface HostRoom {
   roomId: string;
+  /** The QR token. The host keeps it only while pairing is open. */
   token: string;
+}
+
+/** The QR URL for a room. */
+export function joinUrl(appUrl: string, room: HostRoom): string {
+  return `${appUrl}/control?room=${room.roomId}&token=${room.token}`;
+}
+
+/** Reads the room the host page saved (`{roomId, hostKey, token?}`); waits until it has a token. */
+async function readOpenRoom(page: Page, app: string, previousRoomId?: string): Promise<HostRoom> {
+  const key = `tetherkit:${app}:room`;
+  const handle = await page.waitForFunction(
+    ({ key, previousRoomId }) => {
+      const saved = JSON.parse(sessionStorage.getItem(key) ?? 'null') as { roomId?: string; token?: string } | null;
+      return saved?.roomId && saved.token && saved.roomId !== previousRoomId ? { roomId: saved.roomId, token: saved.token } : null;
+    },
+    { key, previousRoomId },
+    { timeout: 20_000 },
+  );
+  return (await handle.jsonValue()) as HostRoom;
 }
 
 /** Opens the desktop host page and reads the room it created. */
@@ -131,8 +151,17 @@ export async function openHost(browser: Browser, url: string, app: string): Prom
   await page.waitForFunction(() => /^[A-Z0-9]{3} [A-Z0-9]{3}$/.test(document.querySelector('.tk-card__code')?.textContent ?? ''), null, {
     timeout: 20_000,
   });
-  const room = await page.evaluate((key) => JSON.parse(sessionStorage.getItem(key) ?? 'null') as HostRoom, `tetherkit:${app}:room`);
-  return { page, room };
+  return { page, room: await readOpenRoom(page, app) };
+}
+
+/**
+ * "Pair a different phone" on the host, confirmed. The paired phone is unpaired and the
+ * host shows a new code; returns the new room for the next phone.
+ */
+export async function reopenPairing(host: { page: Page; room: HostRoom }, app: string): Promise<HostRoom> {
+  await host.page.getByRole('button', { name: 'Pair a different phone' }).click();
+  await host.page.getByRole('button', { name: 'Disconnect and show new code' }).click();
+  return readOpenRoom(host.page, app, host.room.roomId);
 }
 
 /** Phone browser context. `blockP2P` removes ICE candidates so the link must fall back to the relay. */

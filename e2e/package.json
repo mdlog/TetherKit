@@ -7,7 +7,8 @@
   "description": "End-to-end browser checks for TetherKit (Playwright). Starts the relay and both apps on free ports.",
   "scripts": {
     "test:layout": "playwright test tests/layout.spec.ts",
-    "typecheck": "tsc -p tsconfig.json"
+    "typecheck": "tsc -p tsconfig.json",
+    "test:pairing": "playwright test tests/pairing.spec.ts"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.1",
