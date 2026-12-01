@@ -1,5 +1,7 @@
 # TetherKit
 
+[![CI](https://github.com/mdlog/TetherKit/actions/workflows/ci.yml/badge.svg)](https://github.com/mdlog/TetherKit/actions/workflows/ci.yml)
+
 **Turn any phone into a motion controller, touchpad and haptic unit for your desktop web app. Scan a QR code and go: no install, no camera, no app store.**
 
 TetherKit is a lean, MIT-licensed skeleton (`tetherkit-core`) plus two very different apps built on it. It is my entry for the **Kiroween 2026, Skeleton Crew** category.

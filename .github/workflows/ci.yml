@@ -1,0 +1,49 @@
+# Typecheck, unit and property tests, build, bundle budget, the two Playwright suites and the
+# relay image, on every push to main and every pull request. No secrets are used.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      CI: 'true'
+    steps:
+      - uses: actions/checkout@v7
+      # Reads the pnpm version from package.json (packageManager).
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build
+      - run: pnpm size
+      # Playwright drives the runner's Google Chrome (channel: chrome); no browser download.
+      - run: pnpm test:layout
+      - run: pnpm test:pairing
+      # Railway builds the relay from this Dockerfile.
+      - run: docker build -f signaling-relay/Dockerfile -t tetherkit-relay .
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright
+          path: |
+            e2e/test-results
+            e2e/screenshots
+          retention-days: 7
+          if-no-files-found: ignore
