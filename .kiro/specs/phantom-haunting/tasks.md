@@ -396,6 +396,7 @@ it('jarSlots fills captured kinds first and never shows more than 8 jars', () =>
   - `PhantomSync.handVoice: HandVoiceSync | null`, with initial value `null`. The throttle key includes it.
   - `AmbientSynth.update(state, voices, handId: number | null)`: the voice whose id is `handId` is ducked.
   - `handVoiceGain(level: number, muted: boolean, volume: number): number`: 0 when muted, otherwise `0.35 * level * volume`, clamped to [0, 0.35].
+    *Changed 2026-12-02 after a real phone was silent:* `volume × (0.5 + 0.5 × level)`, with make-up gain after each shape's filter and the growl's low-pass at 700 Hz (see `docs/TESTING.md`, `pnpm test:phantom`).
   - `class HandVoice`:
     - `constructor(synth: TactileSynth)`, `update(v: HandVoiceSync | null): void`, `dispose(): void`;
     - builds its nodes on `synth.context` the first time it is non-null, and does nothing while it is null;

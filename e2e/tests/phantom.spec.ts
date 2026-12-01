@@ -184,3 +184,79 @@ test('the final wave reaches the phone', async ({ browser }) => {
     expect(host.page.getByRole('status').filter({ hasText: 'FINAL WAVE · THE MATRON' })).toBeVisible({ timeout: 10_000 }),
   ]);
 });
+
+/**
+ * Taps every gain node that reaches the phone's speakers: through a 300 Hz high-pass (what a phone
+ * speaker can play) into an analyser. Tap 0 is the core synth's master; later taps are hand voices.
+ */
+const SPEAKER_TAP = `(() => {
+  window.__taps = [];
+  const connect = AudioNode.prototype.connect;
+  AudioNode.prototype.connect = function (dest, ...rest) {
+    const out = connect.call(this, dest, ...rest);
+    if (dest instanceof AudioDestinationNode && this instanceof GainNode) {
+      const hp = this.context.createBiquadFilter();
+      hp.type = 'highpass';
+      hp.frequency.value = 300;
+      const an = this.context.createAnalyser();
+      an.fftSize = 2048;
+      connect.call(this, hp);
+      connect.call(hp, an);
+      window.__taps.push({ an, rms: 0, peak: 0 });
+    }
+    return out;
+  };
+  window.__sample = () => {
+    for (const t of window.__taps) {
+      const b = new Float32Array(t.an.fftSize);
+      t.an.getFloatTimeDomainData(b);
+      let s = 0;
+      for (const x of b) { s += x * x; t.peak = Math.max(t.peak, Math.abs(x)); }
+      t.rms = Math.max(t.rms, Math.sqrt(s / b.length));
+    }
+  };
+  window.__voice = () => {
+    const t = window.__taps[window.__taps.length - 1];
+    return { taps: window.__taps.length, db: 20 * Math.log10(t.rms || 1e-9), peak: t.peak };
+  };
+})()`;
+
+test("a locked entity's voice is clearly audible from the phone's speaker", async ({ browser }) => {
+  test.setTimeout(process.env.CI ? 120_000 : 60_000);
+  const base = phantomUrl();
+  const host = await openHost(browser, `${base}/`, APP);
+  const phone = await openPhone(browser);
+  await phone.addInitScript(SPEAKER_TAP);
+  await phone.goto(joinUrl(base, host.room));
+  await phone.getByRole("button", { name: "Connect & Enable Sensors" }).click();
+  await waitForHostLink(host.page, /P2P|RELAY/);
+  await host.page.getByRole("button", { name: "START HUNT" }).click();
+  await expect
+    .poll(() => host.page.evaluate("window.__phantomEngine.game.ghosts.length"), { timeout: 15_000 })
+    .toBeGreaterThan(0);
+
+  // Hold each kind in the middle of the beam and measure the loudest 2048-sample window of its voice
+  // over about 2 s: 14 m ahead (a typical lock) must be clearly heard; 6 m ahead and nearly banished
+  // (the growl's cutoff and pitch at their highest) must not clip.
+  for (const [kind, distance, banish] of [
+    ["wraith", 14, 0],
+    ["mimic", 14, 0],
+    ["matron", 14, 0],
+    ["mimic", 6, 0.9],
+  ] as const) {
+    const pin = `(() => { const g = window.__phantomEngine.game; for (const e of g.ghosts) { e.kind = '${kind}'; e.laneX = 0; e.pos.x = 0; e.pos.z = g.playerZ - ${distance}; e.banish = ${banish}; } })()`;
+    await host.page.evaluate(pin);
+    await expect.poll(() => host.page.evaluate("window.__phantomEngine.game.lockedId !== null"), { timeout: 15_000 }).toBe(true);
+    await phone.waitForTimeout(800);
+    await phone.evaluate("window.__taps.forEach((t) => { t.rms = 0; t.peak = 0; })");
+    for (let i = 0; i < 30; i++) {
+      await host.page.evaluate(pin);
+      await phone.evaluate("window.__sample()");
+      await phone.waitForTimeout(60);
+    }
+    const voice = (await phone.evaluate("window.__voice()")) as { taps: number; db: number; peak: number };
+    expect(voice.taps, `${kind}: a hand voice was built`).toBeGreaterThan(1);
+    expect(voice.db, `${kind} at ${distance} m: level above 300 Hz (dBFS)`).toBeGreaterThanOrEqual(-30);
+    expect(voice.peak, `${kind} at ${distance} m, banish ${banish}: no clipping`).toBeLessThan(0.9);
+  }
+});

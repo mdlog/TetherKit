@@ -14,7 +14,7 @@ pnpm size           # core 16.3 KB gzip against the 25 KB budget
 pnpm test:layout    # Playwright: phone layout at nine sizes, six upright and three sideways (below)
 pnpm test:pairing   # Playwright: single-use pairing end to end (below)
 pnpm test:link      # Playwright: taps made while linking, delivered once or expired, and the HUD's Link details (below)
-pnpm test:phantom   # Playwright: phantom-beam's jar capture, scroll-free scares, the EMF panel at every size, the final wave (below)
+pnpm test:phantom   # Playwright: phantom-beam's jar capture, scroll-free scares, the EMF panel at every size, the final wave, the hand voice's loudness (below)
 pnpm --filter e2e shots:phantom [--quality high|low]   # 9 review screenshots of a hunt (not a test; exits 1 on a render error)
 pnpm --filter e2e measure:latency …   # latency numbers for the table below (not a test)
 ```
@@ -152,17 +152,28 @@ Playwright (`e2e/`) starts the relay and both apps on free ports, pairs a mobile
 
 ## phantom-beam end to end (`pnpm test:phantom`)
 
-Four Playwright tests against the local stack, one worker, each closing its pages when done (a WebGL page left rendering starves the next test on a 2-CPU runner):
+Five Playwright tests against the local stack, one worker, each closing its pages when done (a WebGL page left rendering starves the next test on a 2-CPU runner):
 
 - a banished entity is caught in a jar on the phone: the PURIFIED jar fills, and the jar and its label fit inside the capture overlay; the Matron's jar is at least 1.25× a Wraith's and still fits, also at 320×568 and 640×360;
 - a jump scare never makes either page scroll, even on a landscape phone (932×430, 12 samples on both pages);
 - the EMF panel and its readout stay whole at every phone size, beside the stats, in a hunt and on the result screen;
-- the final wave reaches the phone: at 59.5 s, "FINAL WAVE · THE MATRON" shows on both screens.
+- the final wave reaches the phone: at 59.5 s, "FINAL WAVE · THE MATRON" shows on both screens;
+- a locked entity's voice is clearly audible from the phone's speaker: every gain node that reaches the phone's speakers is tapped through a 300 Hz high-pass (where a phone speaker starts); a Wraith, a Mimic and the Matron locked 14 m ahead must each reach −30 dBFS RMS or more, and a Mimic 6 m ahead at banish 0.9 must peak below 0.9 (no clipping). Before the fix of 2026-12-02 the Wraith measured −46.5 dBFS there.
+
+Measured after that fix (loudest 2048-sample window over about 2 s, above 300 Hz; the Geiger clicks measure −25 to −30 dBFS RMS the same way):
+
+| Kind | 6 m | 14 m | 18 m |
+| --- | --- | --- | --- |
+| Wraith | −15.3 | −17.6 | −18.8 |
+| Mimic | −19.4 | −23.2 | −22.9 |
+| Matron | −19.2 | −20.7 | −22.3 |
+
+The loudest peak was −4.7 dBFS.
 
 | Run | Result |
 | --- | --- |
-| Local (`pnpm test:phantom`) | 4 passed in 49.9 s |
-| 2 CPUs (`CI=1 taskset -c 0,1 pnpm test:phantom`) | 4 passed in 1.8 min |
+| Local (`pnpm test:phantom`) | 5 passed in 1.2 min |
+| 2 CPUs (`CI=1 taskset -c 0,1 pnpm test:phantom`) | 5 passed in 2.4 min |
 
 ## Latency (controller-reliability Req 9)
 
@@ -214,4 +225,4 @@ phantom-haunting (written outside Kiro) adds only `TactileSynth.context` to the 
 - [ ] In-app browser (WhatsApp / Instagram): banner + touch trackpad
 - [ ] One-laptop judge flow in incognito: a deck round + a phantom hunt in < 90 s
 - [ ] Pairing on real phones: scan, lock the screen for a minute, unlock (rejoins by itself); a second phone scanning the projector QR is refused
-- [ ] *owner* — phantom-beam hand voice (phantom-haunting Task 9, written outside Kiro): on a real phone, lock the beam on each kind in turn and its whisper (Wraith, Matron) or growl (Mimic) moves into the phone speaker while the desktop voice drops to 30%; with the phone's mute toggle on, the phone goes silent. Listen for the Mimic especially: phone speakers roll off below about 300–500 Hz, so its growl may be faint until UV Surge raises it. Automated so far: unit tests for `handVoiceOf`, `parseHandVoice` and `handVoiceGain`, and a scripted local run in which the phone starts its looping voice only after the lock.
+- [ ] *owner* — phantom-beam hand voice (phantom-haunting Task 9, written outside Kiro): on a real phone, lock the beam on each kind in turn and its whisper (Wraith, Matron) or growl (Mimic) moves into the phone speaker while the desktop voice drops to 30%; with the phone's mute toggle on, the phone goes silent. On 2026-12-02 the owner reported no voice at all from a real phone; it was there but about 25 dB under the Geiger clicks, and it is now louder than them (see the table under `pnpm test:phantom`). Listen for the Mimic especially: phone speakers roll off below about 300–500 Hz. Automated so far: unit tests for `handVoiceOf`, `parseHandVoice` and `handVoiceGain`, and the `test:phantom` loudness check in Chrome.

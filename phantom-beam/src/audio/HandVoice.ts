@@ -3,19 +3,28 @@
  * the beam is locked, the whisper or growl comes from the player's hand, and the desktop ducks the
  * same voice to 30%. Built on the AudioContext the core synth already unlocked, so it follows the
  * phone's mute toggle and volume.
+ *
+ * Levels are the phone's own, not the desktop's: a phone speaker plays one voice beside the Geiger
+ * clicks, so a locked voice never drops below half the volume, each shape gets back what its filter
+ * removes, and the growl's low-pass opens high enough for a small speaker to carry its harmonics.
  * Spec: .kiro/specs/phantom-haunting/design.md (written outside Kiro).
  */
 import { clamp, type TactileSynth } from 'tetherkit-core';
 import type { EntityKind, HandVoiceSync } from '../shared/phantom-protocol';
 import { voiceShape, whisperHz } from './timbre';
 
-const MAX_GAIN = 0.35;
 const TIME_CONSTANT = 0.15;
+/** A locked voice is at least this share of the volume, however far the entity is. */
+const FLOOR = 0.5;
+/** Make-up gain after each shape's filter: a Q 7 band-pass keeps about 1% of the noise's power. */
+const TRIM = { whisper: 3, growl: 0.3 } as const;
+/** The growl's low-pass on the phone: above the 300 Hz a phone speaker starts at. */
+const GROWL_CUTOFF_HZ = 700;
 
-/** 0 when muted; otherwise 0.35 × level × volume, clamped to [0, 0.35]. */
+/** 0 when muted; otherwise volume × (0.5 + 0.5 × level), so a far lock is still heard. */
 export function handVoiceGain(level: number, muted: boolean, volume: number): number {
   if (muted) return 0;
-  return clamp(MAX_GAIN * level * volume, 0, MAX_GAIN, 0) + 0;
+  return clamp(volume, 0, 1, 0) * (FLOOR + (1 - FLOOR) * clamp(level, 0, 1, 0)) + 0;
 }
 
 interface Nodes {
@@ -42,7 +51,7 @@ export class HandVoice {
     const nodes = this.nodes ?? (this.nodes = this.build(ctx, v.kind));
     nodes.gain.gain.setTargetAtTime(handVoiceGain(v.level, this.synth.muted, this.synth.volume), t, TIME_CONSTANT);
     if (voiceShape(v.kind) === 'growl') {
-      nodes.filter.frequency.setTargetAtTime(300 + v.banish * 1800, t, 0.08);
+      nodes.filter.frequency.setTargetAtTime(GROWL_CUTOFF_HZ + v.banish * 1800, t, 0.08);
       nodes.oscs.forEach((osc, i) => osc.frequency.setTargetAtTime((i === 0 ? 55 : 82.4) * (1 + v.banish), t, 0.1));
     } else {
       nodes.filter.frequency.setTargetAtTime(whisperHz(v.kind, v.banish), t, 0.05);
@@ -75,7 +84,9 @@ export class HandVoice {
     const gain = ctx.createGain();
     gain.gain.value = 0;
     const filter = ctx.createBiquadFilter();
-    filter.connect(gain).connect(ctx.destination);
+    const trim = ctx.createGain();
+    trim.gain.value = TRIM[voiceShape(kind)];
+    filter.connect(trim).connect(gain).connect(ctx.destination);
     const sources: AudioScheduledSourceNode[] = [];
     const oscs: OscillatorNode[] = [];
 
@@ -90,6 +101,7 @@ export class HandVoice {
     if (voiceShape(kind) === 'growl') {
       filter.type = 'lowpass';
       filter.Q.value = 4;
+      filter.frequency.value = GROWL_CUTOFF_HZ;
       for (const freq of [55, 82.4]) {
         const osc = ctx.createOscillator();
         osc.type = 'sawtooth';

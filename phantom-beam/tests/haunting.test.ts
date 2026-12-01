@@ -368,17 +368,25 @@ describe('the locked entity speaks from the phone (G4)', () => {
     expect(parseHandVoice(null)).toBeNull();
   });
 
-  it('handVoiceGain is 0 when muted and never above 0.35', () => {
+  it('handVoiceGain: silent when muted, at least half the volume while locked, never above the volume', () => {
+    // A phone speaker beside the Geiger clicks: a far lock must still be heard (it was ~-46 dBFS).
     expect(handVoiceGain(1, true, 1)).toBe(0);
-    expect(handVoiceGain(1, false, 1)).toBeCloseTo(0.35, 12);
-    expect(handVoiceGain(0.5, false, 0.5)).toBeCloseTo(0.0875, 12);
+    expect(handVoiceGain(1, false, 0.8)).toBeCloseTo(0.8, 12);
+    expect(handVoiceGain(0, false, 0.8)).toBeCloseTo(0.4, 12);
+    expect(handVoiceGain(0.2, false, 1)).toBeCloseTo(0.6, 12);
+    expect(handVoiceGain(0.5, false, 1)).toBeGreaterThan(handVoiceGain(0.2, false, 1));
     fc.assert(
       fc.property(fc.double(), fc.boolean(), fc.double(), (level, muted, volume) => {
         const gain = handVoiceGain(level, muted, volume);
         expect(Number.isFinite(gain)).toBe(true);
         expect(gain).toBeGreaterThanOrEqual(0);
-        expect(gain).toBeLessThanOrEqual(0.35);
+        expect(gain).toBeLessThanOrEqual(1);
         if (muted) expect(gain).toBe(0);
+        const v = Number.isFinite(volume) ? Math.max(0, Math.min(1, volume)) : 0;
+        if (!muted) {
+          expect(gain).toBeGreaterThanOrEqual(v * 0.5 - 1e-12);
+          expect(gain).toBeLessThanOrEqual(v + 1e-12);
+        }
       }),
     );
   });
