@@ -168,3 +168,49 @@ describe('linked state', () => {
     expect(actions()).toEqual(['next']);
   });
 });
+
+describe('rate-limited join (pairing-security review follow-up)', () => {
+  interface SignalInternals {
+    running: boolean;
+    signal: { send(m: unknown): boolean; close(): void; bufferedAmount: number } | null;
+    store: { set(patch: Record<string, unknown>): void };
+    connectSignaling: (target: unknown) => void;
+    handleSignal(message: Record<string, unknown>): void;
+  }
+
+  function roomSetup() {
+    vi.useFakeTimers();
+    const c = new TetherController({ signalingUrl: 'ws://relay.test/tether-signal' });
+    controller = c;
+    const internals = c as unknown as SignalInternals;
+    const target = { kind: 'room', roomId: 'ABC234', token: 'tok' };
+    internals.running = true;
+    internals.store.set({ target, status: 'connecting' });
+    const closed = vi.fn();
+    internals.signal = { send: () => true, close: closed, bufferedAmount: 0 };
+    const reconnect = vi.fn();
+    internals.connectSignaling = reconnect;
+    return { c, internals, closed, reconnect };
+  }
+
+  it('a join refused with RATE_LIMITED closes the socket and retries after at least 5 s', () => {
+    const { c, internals, closed, reconnect } = roomSetup();
+    internals.handleSignal({ t: 'error', code: 'RATE_LIMITED', message: 'Too many room requests. Wait a minute.' });
+    expect(closed).toHaveBeenCalled();
+    expect(c.getState().status).toBe('reconnecting');
+    vi.advanceTimersByTime(4900);
+    expect(reconnect).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(200);
+    expect(reconnect).toHaveBeenCalledTimes(1);
+  });
+
+  it('a RATE_LIMITED message after joining does not drop the room', () => {
+    const { c, internals, closed, reconnect } = roomSetup();
+    internals.handleSignal({ t: 'joined', roomId: 'ABC234', app: 'deck' });
+    internals.handleSignal({ t: 'error', code: 'RATE_LIMITED', message: 'Too many messages.' });
+    expect(closed).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(10_000);
+    expect(reconnect).not.toHaveBeenCalled();
+    expect(c.getState().status).not.toBe('reconnecting');
+  });
+});

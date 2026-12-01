@@ -159,6 +159,8 @@ export class TetherController {
   /** Resume secrets by room code; also kept here in case sessionStorage is blocked. */
   private readonly resumeSecrets = new Map<string, string>();
   private running = false;
+  /** The current signaling socket has joined the room (a refused join leaves it in none). */
+  private inRoom = false;
   private readonly queue: ActionQueue | null;
   private expiryTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -410,6 +412,7 @@ export class TetherController {
   // ---- signaling ---------------------------------------------------------
 
   private connectSignaling(target: Extract<ControllerTarget, { kind: 'room' }>): void {
+    this.inRoom = false;
     const client = new SignalingClient(this.opts.signalingUrl, {
       onOpen: () => {
         this.reconnectDelay = 1000;
@@ -425,6 +428,7 @@ export class TetherController {
       onMessage: (message) => this.handleSignal(message),
       onClose: () => {
         this.signal = null;
+        this.inRoom = false;
         if (this.relay) this.dropRemote();
         if (this.fatal || !this.running) return;
         if (!this.acked) this.store.set({ status: 'reconnecting' });
@@ -471,6 +475,7 @@ export class TetherController {
   private handleSignal(message: ServerToClient): void {
     switch (message.t) {
       case 'joined':
+        this.inRoom = true;
         // Sent only to the phone that just claimed the room; a base64url secret of at most 64 chars.
         if (typeof message.resume === 'string' && /^[\w-]{1,64}$/.test(message.resume)) {
           this.saveResume(message.roomId, message.resume);
@@ -504,6 +509,16 @@ export class TetherController {
         }
         break;
       case 'error': {
+        if (message.code === 'RATE_LIMITED' && !this.inRoom && this.signal) {
+          // The join itself was refused, so this socket is in no room and would wait forever.
+          // Close it and try again once the relay's per-minute window has room.
+          this.signal.close();
+          this.signal = null;
+          this.reconnectDelay = Math.max(this.reconnectDelay, 5000);
+          this.store.set({ status: 'reconnecting', error: 'Too many connection attempts from this network. Retrying…' });
+          this.scheduleReconnect();
+          break;
+        }
         const fatal = FATAL_ERRORS[message.code];
         const target = this.store.get().target;
         if (target?.kind === 'room' && FORGET_RESUME.has(message.code)) this.saveResume(target.roomId, null);
