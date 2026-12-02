@@ -375,6 +375,10 @@ describe('the locked entity speaks from the phone (G4)', () => {
     expect(handVoiceGain(0, false, 0.8)).toBeCloseTo(0.4, 12);
     expect(handVoiceGain(0.2, false, 1)).toBeCloseTo(0.6, 12);
     expect(handVoiceGain(0.5, false, 1)).toBeGreaterThan(handVoiceGain(0.2, false, 1));
+    // A volume outside 0–1 clamps (found by CI with fast-check seed -1179608352: +Infinity).
+    expect(handVoiceGain(0, false, Infinity)).toBeCloseTo(0.5, 12);
+    expect(handVoiceGain(1, false, -Infinity)).toBe(0);
+    expect(handVoiceGain(1, false, NaN)).toBe(0);
     fc.assert(
       fc.property(fc.double(), fc.boolean(), fc.double(), (level, muted, volume) => {
         const gain = handVoiceGain(level, muted, volume);
@@ -382,7 +386,8 @@ describe('the locked entity speaks from the phone (G4)', () => {
         expect(gain).toBeGreaterThanOrEqual(0);
         expect(gain).toBeLessThanOrEqual(1);
         if (muted) expect(gain).toBe(0);
-        const v = Number.isFinite(volume) ? Math.max(0, Math.min(1, volume)) : 0;
+        // As the core's clamp: NaN counts as 0, and ±Infinity clamps to the nearer bound.
+        const v = Number.isNaN(volume) ? 0 : Math.max(0, Math.min(1, volume));
         if (!muted) {
           expect(gain).toBeGreaterThanOrEqual(v * 0.5 - 1e-12);
           expect(gain).toBeLessThanOrEqual(v + 1e-12);
