@@ -8,13 +8,16 @@ import type { EntityKind } from '../shared/phantom-protocol';
 import { stepCandle, type CandleState } from './candles';
 import { capturePoint } from './capture-path';
 import { banishPulse, waver } from './flicker';
-import { createGhostMaterial } from './ghost-material';
+import { paintFigure, type Figure } from './apparitions';
+import { beamCone } from './beam';
+import { createGhostLighting, createGhostMaterial } from './ghost-material';
 import { createPostChain, type PostChain } from './post';
 import type { QualityLevel } from './quality';
 import { aimDirection } from './game/emf';
 import { createGame, eyeOf, startGame, stepGame, walkedOf } from './game/session';
-import type { GameEvent, GameState, Ghost, GhostKind } from './game/types';
-import { glowTexture, matronTexture, mimicTexture, stoneFloorTexture, stoneWallTexture, wraithTexture } from './textures';
+import type { GameEvent, GameState, Ghost, GhostKind, Vec3 } from './game/types';
+import { glowTexture, stoneFloorTexture, stoneWallTexture } from './textures';
+import { createTwitch, stepTwitch, type Twitch } from './twitch';
 
 export interface EngineInput {
   nx: number;
@@ -40,12 +43,20 @@ const UV_TINT = new THREE.Color(0xc3a2ff);
 
 interface GhostView {
   group: THREE.Group;
-  /** A camera-facing plane drawn with the ghost shader (haunting G2.1). */
+  /** Faces the lens; offset by the twitch. */
+  billboard: THREE.Object3D;
+  /** Rolls about the figure's pivot when it twitches (realism R3). */
+  roll: THREE.Object3D;
+  /** The painted figure on a plane, drawn with the ghost shader (realism R2). */
   body: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
+  /** UV glow while the surge burns it; nothing otherwise. */
   aura: THREE.Sprite;
   bodyMat: THREE.ShaderMaterial;
   auraMat: THREE.SpriteMaterial;
   baseScale: THREE.Vector2;
+  twitch: Twitch;
+  /** Seconds since the body's position was last redrawn (the Mimic's stutter). */
+  stutterAcc: number;
   wisps: Wisps;
 }
 
@@ -86,10 +97,14 @@ const STREAM_FLIGHT = 0.6;
 /** Where the hands are, in camera space: low and just in front of the lens. */
 const HANDS = new THREE.Vector3(0, -0.55, -1.2);
 const STREAM_COLORS: Record<EntityKind, number> = { wraith: 0x7fe8ff, mimic: 0xff2a4a, matron: 0xc3a2ff };
-/** Aura and wisp colour per kind (the stream uses the same). */
-const KIND_COLORS: Record<GhostKind, number> = STREAM_COLORS;
-/** Body plane size (width, height) in metres per kind; the Matron towers over the others. */
-const BODY_SIZE: Record<GhostKind, [number, number]> = { wraith: [1.75, 2.6], mimic: [1.85, 2.3], matron: [2.6, 3.6] };
+/** Cold breath: the wisps a lit entity sheds. */
+const WISP_COLOR = 0xc8d2dc;
+/**
+ * The corridor's light outside the beam (realism R1, 2026-12-02, outside Kiro; was 0.35 and 0.25):
+ * dark enough that only the flashlight, the candles and the far door show anything.
+ */
+const AMBIENT = 0.07;
+const HEMI = 0.05;
 
 const BEAM_VERTEX = /* glsl */ `
   varying float vAlong;
@@ -100,6 +115,32 @@ const BEAM_VERTEX = /* glsl */ `
     vec4 mv = modelViewMatrix * vec4(position, 1.0);
     vEdge = abs(dot(n, normalize(-mv.xyz)));
     gl_Position = projectionMatrix * mv;
+  }
+`;
+const DUST_VERTEX = /* glsl */ `
+  uniform vec3 uSpotPos;
+  uniform vec3 uSpotDir;
+  uniform vec2 uSpotCos;
+  uniform float uSize;
+  uniform float uScale;
+  varying float vLit;
+  void main() {
+    vec4 world = modelMatrix * vec4(position, 1.0);
+    vec3 toP = world.xyz - uSpotPos;
+    float d = max(length(toP), 0.001);
+    vLit = smoothstep(uSpotCos.x, uSpotCos.y, dot(toP / d, uSpotDir)) / (1.0 + d * d * 0.03);
+    vec4 view = viewMatrix * world;
+    gl_PointSize = uSize * uScale / -view.z;
+    gl_Position = projectionMatrix * view;
+  }
+`;
+const DUST_FRAGMENT = /* glsl */ `
+  uniform sampler2D uMap;
+  uniform vec3 uColor;
+  varying float vLit;
+  void main() {
+    float a = texture2D(uMap, gl_PointCoord).a * vLit * 0.9;
+    gl_FragColor = vec4(uColor, a);
   }
 `;
 const BEAM_FRAGMENT = /* glsl */ `
@@ -132,6 +173,12 @@ export class CorridorEngine {
   private readonly ghostPlane = new THREE.PlaneGeometry(1, 1);
   private readonly handsWorld = new THREE.Vector3();
   private readonly textures: Record<GhostKind | 'glow', THREE.Texture>;
+  private readonly figures: Record<GhostKind, Figure>;
+  /** The light every ghost body is drawn under (shared uniforms, updated once a frame). */
+  private readonly lighting = createGhostLighting();
+  private readonly tmp = new THREE.Vector3();
+  /** Half the drawing buffer's height: point sizes are in metres at 1 m, as PointsMaterial does it. */
+  private readonly dustScale = { value: 540 };
   private readonly observer: ResizeObserver;
   private raf = 0;
   private last = 0;
@@ -161,10 +208,31 @@ export class CorridorEngine {
 
     this.scene.background = new THREE.Color(0x030405);
     this.scene.fog = new THREE.FogExp2(0x030405, 0.055);
-    this.scene.add(new THREE.AmbientLight(0x1b2440, 0.35));
-    this.scene.add(new THREE.HemisphereLight(0x22304a, 0x050505, 0.25));
+    const ambient = new THREE.AmbientLight(0x1b2440, AMBIENT);
+    const hemi = new THREE.HemisphereLight(0x22304a, 0x050505, HEMI);
+    this.scene.add(ambient, hemi);
+    // The same ambient for the ghost bodies as the walls get: Lambert, the hemisphere seen side-on.
+    this.lighting.uAmbient.value
+      .copy(ambient.color)
+      .multiplyScalar(AMBIENT)
+      .add(hemi.color.clone().add(hemi.groundColor).multiplyScalar(HEMI / 2))
+      .multiplyScalar(1 / Math.PI);
+    this.lighting.uFogColor.value.copy((this.scene.fog as THREE.FogExp2).color);
+    this.lighting.uFogDensity.value = (this.scene.fog as THREE.FogExp2).density;
 
-    this.textures = { wraith: wraithTexture(), mimic: mimicTexture(), matron: matronTexture(), glow: glowTexture() };
+    this.figures = { wraith: paintFigure('wraith'), mimic: paintFigure('mimic'), matron: paintFigure('matron') };
+    const figureTexture = (figure: Figure) => {
+      const texture = new THREE.CanvasTexture(figure.canvas);
+      texture.colorSpace = THREE.SRGBColorSpace;
+      texture.anisotropy = 4;
+      return texture;
+    };
+    this.textures = {
+      wraith: figureTexture(this.figures.wraith),
+      mimic: figureTexture(this.figures.mimic),
+      matron: figureTexture(this.figures.matron),
+      glow: glowTexture(),
+    };
     this.buildCorridor();
 
     // Flashlight held in the right hand, slightly below the eyes.
@@ -172,7 +240,11 @@ export class CorridorEngine {
     this.camera.position.set(eye.x, eye.y, eye.z);
     this.scene.add(this.camera);
     this.scene.add(this.spotTarget);
-    const spot = new THREE.SpotLight(WARM, 170, 0, 0.42, 0.45, 1.6);
+    // A narrow beam (realism R1): full light over the lock cone, nothing past the reveal edge.
+    const cone = beamCone();
+    const spot = new THREE.SpotLight(WARM, 170, 0, cone.angle, cone.penumbra, 1.6);
+    this.lighting.uSpotCos.value.set(Math.cos(cone.angle), Math.cos(cone.angle * (1 - cone.penumbra)));
+    this.lighting.uDecay.value = spot.decay;
     spot.position.set(0.28, -0.3, -0.1);
     spot.target = this.spotTarget;
     spot.castShadow = true;
@@ -184,11 +256,11 @@ export class CorridorEngine {
     this.spot = spot;
 
     const beamLength = 16;
-    const beamGeo = new THREE.ConeGeometry(Math.tan(0.42) * beamLength, beamLength, 40, 1, true);
+    const beamGeo = new THREE.ConeGeometry(Math.tan(cone.angle) * beamLength, beamLength, 40, 1, true);
     beamGeo.translate(0, -beamLength / 2, 0);
     beamGeo.rotateX(-Math.PI / 2);
     const beamMat = new THREE.ShaderMaterial({
-      uniforms: { uColor: { value: WARM.clone() }, uOpacity: { value: 0.09 } },
+      uniforms: { uColor: { value: WARM.clone() }, uOpacity: { value: 0.02 } },
       vertexShader: BEAM_VERTEX,
       fragmentShader: BEAM_FRAGMENT,
       transparent: true,
@@ -325,8 +397,11 @@ export class CorridorEngine {
     const flicker = waver(t, 0.03 + lowSanity * 0.25, 1);
     this.spot.color.copy(WARM).lerp(UV, this.uvBlend);
     this.spot.intensity = (170 + this.uvBlend * 90) * flicker;
+    this.spot.getWorldPosition(this.lighting.uSpotPos.value);
+    this.lighting.uSpotDir.value.copy(this.spotTarget.position).sub(this.lighting.uSpotPos.value).normalize();
+    this.lighting.uSpotColor.value.copy(this.spot.color).multiplyScalar(this.spot.intensity);
     this.beam.material.uniforms.uColor!.value.copy(this.spot.color);
-    this.beam.material.uniforms.uOpacity!.value = (0.08 + this.uvBlend * 0.1) * flicker;
+    this.beam.material.uniforms.uOpacity!.value = (0.02 + this.uvBlend * 0.05) * flicker;
 
     for (const candle of this.candles) {
       // An entity passing close snuffs the candle; it relights a few seconds later. Measured on the
@@ -382,10 +457,11 @@ export class CorridorEngine {
   }
 
   private createGhostView(ghost: Ghost): GhostView {
-    const bodyMat = createGhostMaterial(this.textures[ghost.kind], 0xffffff, ghost.id * 0.618);
+    const figure = this.figures[ghost.kind];
+    const bodyMat = createGhostMaterial(this.textures[ghost.kind], this.lighting, ghost.id * 0.618, figure.tail);
     const auraMat = new THREE.SpriteMaterial({
       map: this.textures.glow,
-      color: KIND_COLORS[ghost.kind],
+      color: UV,
       transparent: true,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
@@ -393,41 +469,79 @@ export class CorridorEngine {
     });
     const body = new THREE.Mesh(this.ghostPlane, bodyMat);
     const aura = new THREE.Sprite(auraMat);
-    const baseScale = new THREE.Vector2(...BODY_SIZE[ghost.kind]);
+    const baseScale = new THREE.Vector2(figure.width, figure.height);
     body.scale.set(baseScale.x, baseScale.y, 1);
-    aura.scale.set(baseScale.x * 2.2, baseScale.y * 1.8, 1);
+    // The entity's position is the figure's anchor; the plane hangs from it and rolls about the pivot.
+    const roll = new THREE.Object3D();
+    roll.position.y = (figure.anchor - figure.pivot) * figure.height;
+    body.position.y = (figure.pivot - 0.5) * figure.height;
+    roll.add(body);
+    const billboard = new THREE.Object3D();
+    billboard.add(roll);
+    aura.scale.set(baseScale.x * 1.6, baseScale.y * 1.1, 1);
+    aura.position.y = (figure.anchor - 0.5) * figure.height;
     const group = new THREE.Group();
-    group.add(aura, body);
+    group.add(aura, billboard);
     this.scene.add(group);
-    const view = { group, body, aura, bodyMat, auraMat, baseScale, wisps: this.createWisps(KIND_COLORS[ghost.kind]) };
+    const view: GhostView = {
+      group,
+      billboard,
+      roll,
+      body,
+      aura,
+      bodyMat,
+      auraMat,
+      baseScale,
+      twitch: createTwitch(Math.random),
+      stutterAcc: 0,
+      wisps: this.createWisps(WISP_COLOR),
+    };
     this.ghostViews.set(ghost.id, view);
     return view;
   }
 
   private updateGhostView(view: GhostView, ghost: Ghost, t: number): void {
-    const proximity = THREE.MathUtils.clamp(1 - ghost.distance / 16, 0, 1);
+    const dt = this.lastDt;
     const fade = 1 - ghost.dissolve;
-    const shakeAmt = ghost.banish * 0.06;
-    view.group.position.set(
-      ghost.pos.x + (Math.random() - 0.5) * shakeAmt,
-      ghost.pos.y + (Math.random() - 0.5) * shakeAmt,
-      ghost.pos.z,
-    );
-    const flicker = 0.85 + Math.sin(t * 11 + ghost.id) * 0.1 + Math.random() * 0.05;
+    stepTwitch(view.twitch, ghost.kind, dt, Math.random);
+    // While the UV Surge burns it, it stops twitching and shudders instead.
+    const burning = ghost.banish > 0 || ghost.state === 'banished';
+    // The Mimic stutters: for stretches its body is redrawn only a few times a second.
+    view.stutterAcc += dt;
+    const hz = burning ? 0 : view.twitch.stutterHz;
+    if (hz === 0 || view.stutterAcc >= 1 / hz) {
+      view.stutterAcc = 0;
+      const shakeAmt = ghost.banish * 0.06;
+      view.group.position.set(
+        ghost.pos.x + (Math.random() - 0.5) * shakeAmt,
+        ghost.pos.y + (Math.random() - 0.5) * shakeAmt,
+        ghost.pos.z,
+      );
+    }
+    // Billboard: the plane always faces the lens.
+    view.billboard.quaternion.copy(this.camera.quaternion);
+    this.tmp.set(burning ? 0 : view.twitch.dx, burning ? 0 : view.twitch.dy, 0).applyQuaternion(this.camera.quaternion);
+    view.billboard.position.copy(this.tmp);
+    view.roll.rotation.z = burning ? Math.sin(t * 40) * 0.015 * ghost.banish : view.twitch.angle;
     const uniforms = view.bodyMat.uniforms;
     uniforms.uTime!.value = t;
     uniforms.uReveal!.value = ghost.reveal;
     uniforms.uBanish!.value = ghost.banish;
     uniforms.uDissolve!.value = ghost.dissolve;
-    uniforms.uOpacity!.value = Math.min(1, Math.pow(Math.min(1, ghost.reveal * 1.5), 1.2)) * fade * flicker;
+    uniforms.uOpacity!.value = fade;
     (uniforms.uTint!.value as THREE.Color).setRGB(1, 1, 1).lerp(UV_TINT, Math.max(ghost.banish, ghost.dissolve));
-    view.auraMat.opacity = (0.06 + proximity * 0.28 + ghost.banish * 0.4) * fade * (1 - ghost.reveal * 0.4);
-    view.auraMat.color.set(KIND_COLORS[ghost.kind]).lerp(UV, ghost.banish);
+    // Only the UV burn glows.
+    view.auraMat.opacity = ghost.banish * 0.35 * fade;
     const grow = ghost.dissolve * 0.7 + banishPulse(t, ghost.banish);
     view.body.scale.set(view.baseScale.x * grow, view.baseScale.y * grow, 1);
-    // Billboard: the plane always faces the lens.
-    view.body.quaternion.copy(this.camera.quaternion);
-    this.updateWisps(view.wisps, ghost);
+    this.updateWisps(view.wisps, ghost, this.litAt(ghost.pos));
+  }
+
+  /** How much of the flashlight reaches a point: 1 in the beam's core, 0 outside its cone. */
+  private litAt(p: Vec3): number {
+    const L = this.lighting;
+    const c = this.tmp.set(p.x, p.y, p.z).sub(L.uSpotPos.value).normalize().dot(L.uSpotDir.value);
+    return THREE.MathUtils.smoothstep(c, L.uSpotCos.value.x, L.uSpotCos.value.y);
   }
 
   private removeGhostView(view: GhostView): void {
@@ -445,7 +559,7 @@ export class CorridorEngine {
     geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(WISP_COUNT * 3), 3));
     const material = new THREE.PointsMaterial({
       map: this.textures.glow,
-      size: 0.32,
+      size: 0.12,
       vertexColors: true,
       transparent: true,
       depthWrite: false,
@@ -459,7 +573,8 @@ export class CorridorEngine {
     return { points, ages, lives, velocities: new Float32Array(WISP_COUNT * 3), color: new THREE.Color(color), owed: 0 };
   }
 
-  private updateWisps(wisps: Wisps, ghost: Ghost): void {
+  /** `lit`: how much of the beam reaches the entity; cold breath only shows in the light. */
+  private updateWisps(wisps: Wisps, ghost: Ghost, lit: number): void {
     const dt = this.lastDt;
     const positions = wisps.points.geometry.getAttribute('position') as THREE.BufferAttribute;
     const colors = wisps.points.geometry.getAttribute('color') as THREE.BufferAttribute;
@@ -490,7 +605,7 @@ export class CorridorEngine {
       pos[i * 3 + 2] = pos[i * 3 + 2]! + wisps.velocities[i * 3 + 2]! * dt;
       const k = wisps.ages[i]! / wisps.lives[i]!;
       // Fade in fast, out slowly; faint, so they read as breath rather than sparks.
-      const glow = k >= 1 ? 0 : 0.3 * Math.min(1, k / 0.15) * (1 - k);
+      const glow = k >= 1 ? 0 : 0.04 * lit * Math.min(1, k / 0.15) * (1 - k);
       col[i * 3] = wisps.color.r * glow;
       col[i * 3 + 1] = wisps.color.g * glow;
       col[i * 3 + 2] = wisps.color.b * glow;
@@ -730,18 +845,24 @@ export class CorridorEngine {
     }
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-    return new THREE.Points(
-      geometry,
-      new THREE.PointsMaterial({
-        map: this.textures.glow,
-        color: 0x8fa3b8,
-        size: 0.035,
-        transparent: true,
-        opacity: 0.4,
-        depthWrite: false,
-        blending: THREE.AdditiveBlending,
-      }),
-    );
+    // Dust only shows where the flashlight catches it (realism R1): lit by the same cone as the walls.
+    const material = new THREE.ShaderMaterial({
+      uniforms: {
+        uMap: { value: this.textures.glow },
+        uColor: { value: new THREE.Color(0xd8cdb8) },
+        uSize: { value: 0.035 },
+        uScale: this.dustScale,
+        uSpotPos: this.lighting.uSpotPos,
+        uSpotDir: this.lighting.uSpotDir,
+        uSpotCos: this.lighting.uSpotCos,
+      },
+      vertexShader: DUST_VERTEX,
+      fragmentShader: DUST_FRAGMENT,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    return new THREE.Points(geometry, material);
   }
 
   private updateDust(dt: number): void {
@@ -758,6 +879,7 @@ export class CorridorEngine {
     const w = this.container.clientWidth || 1;
     const h = this.container.clientHeight || 1;
     this.renderer.setSize(w, h, false);
+    this.dustScale.value = (h * this.renderer.getPixelRatio()) / 2;
     this.post?.setSize(w, h);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();

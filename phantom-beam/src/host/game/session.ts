@@ -29,10 +29,15 @@ export function isLockAligned(cosTheta: number, alreadyLocked: boolean): boolean
   return Number.isFinite(cosTheta) && cosTheta > (alreadyLocked ? LOCK_HOLD_COS : LOCK_COS);
 }
 
-/** Fully inside the visible beam. */
-export const REVEAL_COS = 0.9;
-/** Outer edge of the beam. */
-export const EDGE_COS = 0.8;
+/**
+ * Fully inside the visible beam (realism R1, 2026-12-02, outside Kiro; was 25.8°). As wide as the
+ * lock's hold cone, so the reveal never drops a held lock first.
+ */
+export const REVEAL_DEG = 14;
+export const REVEAL_COS = Math.cos((REVEAL_DEG * Math.PI) / 180);
+/** Outer edge of the beam (was 36.9°): past it an entity stays dark. The flashlight's cone (beam.ts) ends here. */
+export const EDGE_DEG = 17;
+export const EDGE_COS = Math.cos((EDGE_DEG * Math.PI) / 180);
 /** UV Surge must be held on a locked ghost this long. */
 export const BANISH_SEC = 2;
 export const TOUCH_DISTANCE = 1.6;

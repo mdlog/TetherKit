@@ -1,20 +1,24 @@
 /**
- * Procedural canvas textures: stone corridor and ghost sprites.
- * Everything is generated at runtime, so the repo carries no third-party art.
+ * Procedural canvas textures: the stone corridor and a soft glow sprite. The entities are painted
+ * in apparitions.ts. Everything is generated at runtime, so the repo carries no third-party art.
  */
 import * as THREE from 'three';
 
-function canvas(width: number, height: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
+/**
+ * `cpu`: rasterize on the CPU. For a painting drawn once and uploaded: thousands of anti-aliased
+ * paths raster in about 0.1 s there, but take seconds on a software-emulated GPU (headless CI).
+ */
+export function canvas(width: number, height: number, cpu = false): [HTMLCanvasElement, CanvasRenderingContext2D] {
   const el = document.createElement('canvas');
   el.width = width;
   el.height = height;
-  const ctx = el.getContext('2d');
+  const ctx = el.getContext('2d', cpu ? { willReadFrequently: true } : undefined);
   if (!ctx) throw new Error('2D canvas unavailable');
   return [el, ctx];
 }
 
 /** Deterministic PRNG so the corridor looks the same every load. */
-function mulberry32(seed: number): () => number {
+export function mulberry32(seed: number): () => number {
   let a = seed >>> 0;
   return () => {
     a = (a + 0x6d2b79f5) >>> 0;
@@ -115,178 +119,6 @@ export function glowTexture(): THREE.CanvasTexture {
   grad.addColorStop(1, 'rgba(255,255,255,0)');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 128, 128);
-  const texture = new THREE.CanvasTexture(el);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  return texture;
-}
-
-/** Hooded, wispy Stalker Wraith. */
-export function wraithTexture(): THREE.CanvasTexture {
-  const [el, ctx] = canvas(256, 384);
-  ctx.shadowColor = 'rgba(160,230,255,0.9)';
-  ctx.shadowBlur = 24;
-  const body = ctx.createLinearGradient(0, 30, 0, 384);
-  body.addColorStop(0, 'rgba(225,245,255,0.95)');
-  body.addColorStop(0.55, 'rgba(170,215,240,0.7)');
-  body.addColorStop(1, 'rgba(120,180,220,0)');
-  ctx.fillStyle = body;
-  ctx.beginPath();
-  ctx.moveTo(128, 28);
-  ctx.bezierCurveTo(196, 28, 214, 110, 206, 170);
-  ctx.bezierCurveTo(224, 250, 236, 300, 222, 372);
-  // tattered hem
-  for (let i = 0; i <= 8; i++) {
-    const x = 222 - i * 24;
-    ctx.lineTo(x - 12, 330 + (i % 2) * 46);
-  }
-  ctx.bezierCurveTo(22, 300, 32, 250, 50, 170);
-  ctx.bezierCurveTo(42, 110, 60, 28, 128, 28);
-  ctx.fill();
-  // hood shadow + eyes
-  ctx.shadowBlur = 0;
-  ctx.fillStyle = 'rgba(10,20,30,0.85)';
-  ctx.beginPath();
-  ctx.ellipse(128, 100, 46, 54, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.shadowColor = 'rgba(120,255,240,1)';
-  ctx.shadowBlur = 18;
-  ctx.fillStyle = 'rgba(190,255,250,1)';
-  for (const x of [108, 148]) {
-    ctx.beginPath();
-    ctx.ellipse(x, 98, 8, 5, 0, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  const texture = new THREE.CanvasTexture(el);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  return texture;
-}
-
-/** Jagged black Shadow Mimic with red eyes. */
-export function mimicTexture(): THREE.CanvasTexture {
-  const [el, ctx] = canvas(256, 320);
-  const rand = mulberry32(99);
-  // Body: near-black with a blood-red rim so the silhouette reads against dark stone.
-  ctx.shadowColor = 'rgba(255,30,70,0.85)';
-  ctx.shadowBlur = 26;
-  ctx.fillStyle = 'rgba(24,6,28,0.97)';
-  ctx.strokeStyle = 'rgba(255,60,90,0.55)';
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.moveTo(128, 20);
-  const points = 26;
-  for (let i = 0; i <= points; i++) {
-    const a = -Math.PI / 2 + (i / points) * Math.PI * 2;
-    const r = (i % 2 ? 100 : 118) + rand() * 18;
-    const x = 128 + Math.cos(a) * r * 0.82;
-    const y = 165 + Math.sin(a) * r * 1.2;
-    ctx.lineTo(x, Math.min(310, y));
-  }
-  ctx.fill();
-  ctx.stroke();
-  // Eyes: hot white core with a red bloom.
-  ctx.shadowColor = 'rgba(255,30,60,1)';
-  ctx.shadowBlur = 22;
-  for (const x of [100, 156]) {
-    for (const [fill, grow] of [
-      ['#ff2a4a', 0],
-      ['#ffd0d8', -6],
-    ] as const) {
-      ctx.fillStyle = fill;
-      ctx.beginPath();
-      ctx.moveTo(x - 18 - grow, 112);
-      ctx.lineTo(x + 18 + grow, 102 - grow * 0.3);
-      ctx.lineTo(x + 6, 124 + grow * 0.5);
-      ctx.closePath();
-      ctx.fill();
-    }
-  }
-  // grin
-  ctx.strokeStyle = '#ff2a4a';
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  for (let i = 0; i <= 10; i++) {
-    const x = 86 + i * 8.4;
-    const y = 168 + Math.sin((i / 10) * Math.PI) * 18 + (i % 2 ? -6 : 0);
-    if (i === 0) ctx.moveTo(x, y);
-    else ctx.lineTo(x, y);
-  }
-  ctx.stroke();
-  const texture = new THREE.CanvasTexture(el);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  return texture;
-}
-
-/**
- * The Matron (haunting G3, written outside Kiro): a tall veiled figure in a long lilac gown, her
- * face a dark hollow under the veil with two pale pin-point eyes, and long arms reaching down.
- */
-export function matronTexture(): THREE.CanvasTexture {
-  const [el, ctx] = canvas(256, 384);
-  const rand = mulberry32(31);
-  ctx.shadowColor = 'rgba(195,162,255,0.95)';
-  ctx.shadowBlur = 28;
-  // Gown and veil: one tall silhouette widening to a trailing hem.
-  const gown = ctx.createLinearGradient(0, 16, 0, 384);
-  gown.addColorStop(0, 'rgba(240,230,255,0.96)');
-  gown.addColorStop(0.45, 'rgba(200,175,245,0.78)');
-  gown.addColorStop(1, 'rgba(150,110,220,0)');
-  ctx.fillStyle = gown;
-  ctx.beginPath();
-  ctx.moveTo(128, 16);
-  ctx.bezierCurveTo(176, 16, 190, 70, 184, 118);
-  // shoulders, then the gown flares out
-  ctx.bezierCurveTo(214, 132, 226, 170, 230, 230);
-  ctx.bezierCurveTo(240, 290, 248, 330, 244, 376);
-  for (let i = 0; i <= 10; i++) {
-    const x = 244 - i * 22.8;
-    ctx.lineTo(x - 11, 340 + (i % 2) * 40 + rand() * 6);
-  }
-  ctx.bezierCurveTo(8, 330, 16, 290, 26, 230);
-  ctx.bezierCurveTo(30, 170, 42, 132, 72, 118);
-  ctx.bezierCurveTo(66, 70, 80, 16, 128, 16);
-  ctx.fill();
-
-  // Long arms hanging down at her sides, fingers trailing.
-  ctx.shadowBlur = 12;
-  ctx.strokeStyle = 'rgba(225,210,255,0.75)';
-  ctx.lineCap = 'round';
-  for (const side of [-1, 1]) {
-    ctx.lineWidth = 9;
-    ctx.beginPath();
-    ctx.moveTo(128 + side * 58, 132);
-    ctx.bezierCurveTo(128 + side * 82, 190, 128 + side * 88, 240, 128 + side * 78, 292);
-    ctx.stroke();
-    ctx.lineWidth = 3;
-    for (let f = 0; f < 4; f++) {
-      ctx.beginPath();
-      ctx.moveTo(128 + side * 78, 290);
-      ctx.lineTo(128 + side * (70 + f * 6), 318 + f * 3);
-      ctx.stroke();
-    }
-  }
-
-  // The face: a deep hollow under the veil.
-  ctx.shadowBlur = 0;
-  ctx.fillStyle = 'rgba(14,6,28,0.9)';
-  ctx.beginPath();
-  ctx.ellipse(128, 84, 36, 50, 0, 0, Math.PI * 2);
-  ctx.fill();
-  // Eyes: small, far apart, and very bright.
-  ctx.shadowColor = 'rgba(230,200,255,1)';
-  ctx.shadowBlur = 20;
-  ctx.fillStyle = 'rgba(250,240,255,1)';
-  for (const x of [112, 144]) {
-    ctx.beginPath();
-    ctx.ellipse(x, 80, 5, 3.5, 0, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  // A thin dark mouth, open a little.
-  ctx.shadowBlur = 0;
-  ctx.fillStyle = 'rgba(0,0,0,0.75)';
-  ctx.beginPath();
-  ctx.ellipse(128, 112, 7, 12, 0, 0, Math.PI * 2);
-  ctx.fill();
-
   const texture = new THREE.CanvasTexture(el);
   texture.colorSpace = THREE.SRGBColorSpace;
   return texture;
