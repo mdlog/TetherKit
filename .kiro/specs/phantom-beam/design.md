@@ -48,7 +48,7 @@ Actions: `game_start`, `game_restart` (+ core `recenter`).
 | `SESSION_SEC` | 60 | PRD |
 | `LOCK_ACQUIRE_DEG` / `LOCK_COS` | 10° / cos(10°) ≈ 0.9848 | precise centre acquisition |
 | `LOCK_HOLD_DEG` / `LOCK_HOLD_COS` | 14° / cos(14°) ≈ 0.9703 | hysteresis: stable under hand tremor |
-| `REVEAL_COS` / `EDGE_COS` | 0.90 / 0.80 | full beam / outer edge |
+| `REVEAL_DEG` / `EDGE_DEG` | 14° / 17° *(changed outside Kiro, 2026-12-02; before: `REVEAL_COS` / `EDGE_COS` 0.90 / 0.80)* | full beam / outer edge; the SpotLight's cone is derived from them (`beam.ts`) |
 | `BANISH_SEC` | 2.0 | PRD FR-PHAN-04 |
 | `TOUCH_DISTANCE` | 1.6 m from the player | contact |
 | `TOUCH_DRAIN_PER_SEC` | 20 | ~5 s of contact = loss |

@@ -144,3 +144,18 @@ Each goal ships on its own. If time runs out, cut from the bottom of the list.
 - Sound design details.
 - Where the capture sits on the phone, as long as the layout guard passes.
 - How the sync fields are shaped and quantized, within the existing 15 Hz feedback budget.
+
+## Addendum: the realism pass (2026-12-02, written outside Kiro)
+
+> **Written outside Kiro**, in Claude Code, on the owner's request of 2026-12-02: "phantom beam agar di buat serealistis mungkin termasuk hantunya agar terlihat seperti hantu benaran alih alih hanya seperti bayanganyang terbang", and the flashlight "terlalu luas sehingga hantunya pasti selalu terlihat". The owner accepted the proposed entities and said to build without further questions ("langsung mengerjakan dengan usulan di atas").
+
+- **R1, a narrow flashlight.** An entity is revealed within 14° of the beam and glimpsed out to 17°, no longer 26° and 37°. The SpotLight's cone comes from those numbers (`src/host/beam.ts`). It gives full light over the 10° lock cone and none past 17°. The corridor's ambient light falls from 0.35 and 0.25 to 0.07 and 0.05, so only the beam, the candles and the far door show anything. Dust only shows where the beam catches it, and the shaft of light in the air is fainter.
+- **R2, entities that look like something real.** The glowing silhouettes are gone. `src/host/apparitions.ts` paints three figures on canvases at load:
+  - the Wraith, a pale woman in a torn white gown with wet black hair over her face;
+  - the Mimic, a gaunt, hunched figure with its head hanging below its shoulders and arms past its knees;
+  - the Matron, a widow in black crape with her face behind a lace veil.
+
+  The ghost shader lights them with the flashlight's cone and fall-off, as three.js lights the walls, so only the part the beam hits is seen. The UV Surge burns them away from the hem up. The aura glows only during that burn.
+- **R3, movement that is wrong.** `src/host/twitch.ts` holds the body still, then snaps its tilt in a single frame (the Mimic most, the Matron least). For stretches the Mimic is redrawn only 7–10 times a second. All of this is visual only: the rules use the real positions.
+- **Balance.** A sweeping player, who has to find each entity with the beam before aiming at it, still won 20 of 20 runs at every speed tried. It took 42.3 s on average, against 39.4 s with the old cones (`docs/TESTING.md`). The 10° and 14° lock cones are unchanged.
+- **CI.** The paintings rasterize on the CPU (`willReadFrequently`). On the CI's software-emulated GPU they took 11.6 s and stalled the page; on the CPU they take 0.33 s.

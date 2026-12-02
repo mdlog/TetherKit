@@ -29,6 +29,7 @@ pnpm --filter e2e measure:latency …   # latency numbers for the table below (n
 | `tetherkit-core/tests/feedback.pbt.test.ts` | P9 vibration sanitizer, P10 throttle interval + heartbeat |
 | `tetherkit-core/tests/host.test.ts` | The host's pairing states driven with a fake signaling socket: open, claimed, reopened, resumed with and without a saved token, and a relay from before single-use pairing (the QR still shows) |
 | `phantom-beam/tests/game.pbt.test.ts` | G1 EMF bounds + monotonicity, G3/G4 banish invariants and single ending under random play, G6 auto-walk, G7 precise 10° acquire / 14° hold lock cone |
+| `phantom-beam/tests/realism.test.ts` (the realism pass, written outside Kiro) | R1: an entity is revealed at 8°, only glimpsed between 14° and 17°, and dark past 17°. Nothing is revealed past 18°. A lock holds anywhere inside its 14° hold cone. The SpotLight's cone matches the rules. R3: twitches stay within each kind's tilt, 0.15 m aside and 0.08 m up or down. They snap more than 2.5° in one frame, the Mimic most often, and hold still for a full second between snaps. Only the Mimic stutters, and only part of the time. |
 | `phantom-beam/tests/{haunting,geiger,quality}.test.ts` (phantom-haunting, written outside Kiro) | Captured kinds and the jar shelf, the capture path's endpoints and swirl, every flicker and the Geiger glow at most 3 flashes a second, candles, the three waves (deadlines, the 2.5 s lull, a clock jump starting two waves in one step), the Matron (4 s of UV, one blink at half progress, no early win), the phone's wave cards (wave 1 announced again after PLAY AGAIN), a new phone's shelf with a desktop from the previous deploy (`caughtKinds`), the hand voice (`handVoiceOf`, `parseHandVoice` over `fc.anything()`, `handVoiceGain`) and each kind's voice on both screens, the banish pulse (at most 3 swells a second), and the adaptive quality governor (including a hidden tab that must not step it down) |
 | `signaling-relay/tests/pairing.pbt.test.ts` | P12 single-use pairing, P13 a resume secret admits only its phone, P14 reopening invalidates the old code, token and secret. One model-based `fc.commands` test (300 runs of up to 40 joins, disconnects, host reloads and reopens) against the real `RoomManager` |
 | `signaling-relay/tests/client-ip.pbt.test.ts` | P15 the rate-limit address can't be forged: any header prefix, every client IP mode (1000 runs each) |
@@ -117,6 +118,14 @@ Because the forged `X-Real-IP` didn't get around the limit, Railway's edge does 
 | 5 s reaction, ±6° wobble | won 4/4 | 32.4 s | 18.5 m |
 | Idle | lost (sanity) | 26.1 s | 15.1 m |
 | Random sweep with UV held | lost (sanity) | ≈ 51 s | 0 m |
+
+**Manual, after the realism pass (2026-12-02).** The beam was narrowed, so a one-off simulation (not in the repo) tested players who have to *find* each entity. Each player sweeps ±40° until an entity is revealed, waits out a reaction time, then aims at it and holds UV while it is locked. 20 seeds per player type, at the new cones (14° and 17°) and the old ones (26° and 37°):
+
+| Player | New cones | Old cones |
+| --- | --- | --- |
+| Sweep 60°/s, 0.6 s reaction | won 20/20, 42.3 s | won 20/20, 39.4 s |
+| Sweep 30°/s, 1.5 s reaction, ±6° wobble | won 20/20, 44.4 s | won 20/20, 42.7 s |
+| Sweep 15°/s, 3 s reaction, ±6° wobble | won 20/20, 54.4 s | won 20/20, 52.0 s |
 
 Dev-only hooks used by the scripted run (stripped from production builds): `window.__tetherController` (phone page) and `window.__phantomEngine` (phantom host).
 

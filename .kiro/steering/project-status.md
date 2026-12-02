@@ -23,12 +23,20 @@ Last updated: **2026-12-01 (WITA)**. Deadline: **Fri Dec 4, 2026, 2:00 PM PT = S
 
 ## Session log (newest first)
 
+- **2026-12-02, outside Kiro (Claude Code), the realism pass:** the owner asked for ghosts that look like real ghosts rather than flying shadows, and for a flashlight narrow enough that they have to be found. Built test-first on branch `phantom-realism` (not merged, not deployed):
+  - R1: the reveal cone is 14° and the edge 17° (was 26° and 37°), and the SpotLight is derived from them. Ambient light is down to 0.07 and 0.05, and dust shows only in the beam.
+  - R2: three painted figures, lit by the flashlight in the ghost shader; the UV burns them from the hem up.
+  - R3: still-then-snap twitches, and the Mimic's stutter.
+  - The phantom-beam criteria 2.4 and 2.5 are marked "changed outside Kiro"; the design is an addendum to the phantom-haunting design. New `tests/realism.test.ts` (8 tests).
+  - Gate: phantom-beam 56 unit tests, all workspace tests green, `test:phantom` 5/5, `test:layout` 3/3.
+  - A one-off sweep simulation still wins 20/20 per player type (42.3 s mean, from 39.4 s).
+  - The paintings raster on the CPU: 0.33 s, against 11.6 s on CI's emulated GPU.
 - **2026-12-02, outside Kiro (Claude Code), the hand voice was inaudible on a real phone:** the owner heard no ghost voice from the phone. It was built and playing, but at about −46 dBFS above 300 Hz for a Wraith locked 14 m ahead, some 25 dB under the Geiger clicks: the phone copied the desktop's levels (a Q 7 band-pass with no make-up gain, `proximity^1.6`, at most 0.35 × volume), and the Mimic's growl sat below 300 Hz. `HandVoice` now keeps a locked voice at 0.5–1 × the volume, adds make-up gain after each shape's filter (whisper ×3, growl ×0.3) and opens the growl's low-pass at 700 Hz. The protocol and the desktop are unchanged. New e2e test in `test:phantom` (RED −46.5 dBFS, now −17.6 to −23.2 at 14 m, no clipping); gate green, `test:phantom` 5/5 (2 CPUs: 2.4 min).
 - **2026-12-01, outside Kiro (Claude Code), `phantom-haunting` deployed:** with the owner's go-ahead ("Push ke main"), `main` was fast-forwarded to `3ef668b` and pushed. CI passed every step on the first run, `test:phantom` included. Cloudflare Pages deployed both apps and Railway redeployed the relay (`/healthz` 200). The live phantom-beam chunks carry the wave cards, the 90 s lobby text, the ghost shader, bloom and the Matron's large capture jar. Production e2e (`test:pairing`, `test:link`) was not re-run.
 - **2026-12-01, outside Kiro (Claude Code), `phantom-haunting`:** the owner judged phantom-beam too simple, with no "wow", and chose option A, "one ghost, two screens". Claude Code wrote the design (`.kiro/specs/phantom-haunting/design.md`) and the 10-task plan (`tasks.md`), both headed "Written outside Kiro", and implemented them test-first on branch `phantom-haunting` (not merged, not deployed):
   - the jar capture on the phone and the stream toward the player on the desktop;
   - every light at most 3 flashes a second (the Geiger glow is steady above 3 clicks a second);
-  - the ghost shader with wisps, the film look with adaptive quality (`?quality=`, the **FX** button), candles that gutter;
+  - the ghost shader with wisps (replaced on 2026-12-02 by the realism pass's painted, beam-lit figures), the film look with adaptive quality (`?quality=`, the **FX** button), candles that gutter;
   - three waves in 90 s with 6 entities and the Matron; the locked voice in the phone's speaker (`TactileSynth.context` in core);
   - a new e2e suite `pnpm test:phantom` (4 tests, in CI) and `pnpm --filter e2e shots:phantom` for review screenshots.
   - Gate on the branch: core 129, relay 103, deck 3, phantom-beam 48 unit tests (after the final review's fix pass); layout 72/72 (2 CPUs: 207.8 s); `test:phantom` 4/4 (2 CPUs: 1.8 min); core 16.3 KB gzip; phantom-beam `HostApp` chunk 169.28 KB gzip (from 159.08).

@@ -35,8 +35,8 @@
 1. THE game SHALL spawn 6 entities in three waves, ahead of the player's current position: wave 1 two Wraiths, wave 2 a Mimic, a Wraith and a Mimic, and the final wave the Matron. Each wave SHALL start at its deadline (0 s, 30 s, 60 s) or 2.5 s after the previous wave is cleared, whichever comes first. At most 2 entities SHALL be active, except that the Matron comes even when 2 are; THE game SHALL pull the next spawn forward when the corridor has been empty for 1.2 s. THE Matron SHALL need 4 s of UV Surge, and at half progress she SHALL break the lock once and reappear on the other side of the corridor. *(Changed outside Kiro, 2026-12-01, by the phantom-haunting upgrade. Before: 4 entities (Wraith, Mimic, Wraith, Mimic) at planned times.)*
 2. EVERY frame, THE Host SHALL compute, for each active entity, `d = clamp(distance / 22)` and `emf = clamp((1 − d)·0.65 + max(0, cosθ)·0.35)`, and use the maximum.
 3. THE Host SHALL send EMF to the phone at most 15 times per second (≥ 66 ms apart), early when it changes by more than 0.03, and as a heartbeat at least every 250 ms.
-4. AN entity's visibility SHALL rise when it is inside the beam (cosθ > 0.90) and partially at the edge (0.80–0.90). Fog SHALL keep entities beyond about 20 m unrevealed.
-5. WHILE a Shadow Mimic stays in the beam edge (outside the 10° lock cone but cosθ > 0.80) for more than 0.9 s, THE Mimic SHALL dodge to the other side.
+4. AN entity's visibility SHALL rise when it is inside the beam (within 14°) and partially at the edge (14°–17°) *(changed outside Kiro, 2026-12-02, by the realism pass; before: cosθ > 0.90 and 0.80–0.90, about 26° and 37°)*. Fog SHALL keep entities beyond about 20 m unrevealed.
+5. WHILE a Shadow Mimic stays in the beam edge (outside the 10° lock cone but within 17°, *changed outside Kiro, 2026-12-02; before: cosθ > 0.80*) for more than 0.9 s, THE Mimic SHALL dodge to the other side.
 
 ### Requirement 3 — Phone EMF reader (FR-PHAN-03)
 
