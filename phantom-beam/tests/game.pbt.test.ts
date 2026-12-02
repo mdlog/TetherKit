@@ -123,7 +123,8 @@ describe('G3/G4 game invariants over random play', () => {
     );
     // Guard against a vacuous property: random play must actually banish ghosts sometimes.
     expect(runsWithBanish).toBeGreaterThan(15);
-  });
+    // 150 games of up to 1500 steps: 2.3–5.1 s on CI runners (the default limit is 5 s).
+  }, 30_000);
 
   it('G6 an empty corridor is walked at full speed, and walking stops while UV Surge is held', () => {
     const state = createGame();
