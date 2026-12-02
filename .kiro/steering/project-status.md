@@ -23,7 +23,11 @@ Last updated: **2026-12-01 (WITA)**. Deadline: **Fri Dec 4, 2026, 2:00 PM PT = S
 
 ## Session log (newest first)
 
-- **2026-12-02, outside Kiro (Claude Code), the realism pass:** the owner asked for ghosts that look like real ghosts rather than flying shadows, and for a flashlight narrow enough that they have to be found. Built test-first on branch `phantom-realism` (not merged, not deployed):
+- **2026-12-02, outside Kiro (Claude Code), the realism pass deployed:** with the owner's go-ahead ("push ke main dan deploy"), `main` was fast-forwarded to `21a9d72` and pushed. Cloudflare Pages served the new ghost shader 40 s later. The relay did not change, so Railway skipped it (`/healthz` 200). CI then failed twice, both times in tests this pass did not touch:
+  - `haunting.test.ts`, the hand-voice gain property (added in `af32c30`): fast-check seed -1179608352 drew volume = +Infinity. The core's clamp makes that 1, but the test's reference made every non-finite volume 0. The reference now clamps as the core does, and ±Infinity and NaN are fixed examples (`3d21904`).
+  - `game.pbt.test.ts`, G3/G4 random play: 150 games of up to 1500 steps took 2.3–4.3 s on earlier CI runs and 5.1 s on this one, over vitest's 5 s default. Locally it takes 2.6 s before and after the pass. It now has a 30 s limit (`133df5a`).
+  - CI then passed every step at `133df5a`. On the live site, a scripted phone linked P2P with the room code in 2.0 s, the hunt ran at 60 fps on a GPU, and neither page logged an error.
+- **2026-12-02, outside Kiro (Claude Code), the realism pass:** the owner asked for ghosts that look like real ghosts rather than flying shadows, and for a flashlight narrow enough that they have to be found. Built test-first on branch `phantom-realism` (deployed on 2026-12-02, entry above):
   - R1: the reveal cone is 14° and the edge 17° (was 26° and 37°), and the SpotLight is derived from them. Ambient light is down to 0.07 and 0.05, and dust shows only in the beam.
   - R2: three painted figures, lit by the flashlight in the ghost shader; the UV burns them from the hem up.
   - R3: still-then-snap twitches, and the Mimic's stutter.
