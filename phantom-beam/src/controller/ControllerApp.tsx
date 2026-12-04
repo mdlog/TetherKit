@@ -9,8 +9,10 @@ export default function ControllerApp() {
   const { controller, state } = useTetherController({
     signalingUrl: SIGNALING_URL,
     iceServers: ICE_SERVERS,
-    // A flashlight wants a little more reach than a laser pointer.
-    pipeline: { yawRangeDeg: 40, pitchRangeDeg: 30 },
+    // A small wrist turn sweeps the whole corridor: ±25° of yaw and ±20° of pitch reach the beam's
+    // full ±48° and ±28° (about 1.9× and 1.4× the hand). ±40°/±30° asked for big arm swings on a
+    // real phone held toward a laptop (2026-12-04, changed outside Kiro).
+    pipeline: { yawRangeDeg: 25, pitchRangeDeg: 20 },
   });
   const [target] = useState(() => TetherController.targetFromSearch());
 

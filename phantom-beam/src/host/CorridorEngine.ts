@@ -363,8 +363,9 @@ export class CorridorEngine {
   private frame(dt: number, now: number): void {
     this.lastDt = dt;
     const input = this.callbacks.readInput();
-    // Hand inertia on the beam.
-    const k = 1 - Math.exp(-dt * 14);
+    // Hand inertia on the beam, light enough that a quick flick lands at once (time constant 45 ms;
+    // it was 71 ms before 2026-12-04, changed outside Kiro).
+    const k = 1 - Math.exp(-dt * 22);
     this.aim.x += (input.nx - this.aim.x) * k;
     this.aim.y += (input.ny - this.aim.y) * k;
     const dir = aimDirection(this.aim.x, this.aim.y);
