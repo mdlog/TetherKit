@@ -9,7 +9,7 @@ TetherKit is a lean, MIT-licensed skeleton (`tetherkit-core`) plus two very diff
 | | App | What your phone becomes |
 | --- | --- | --- |
 | 🎤 | **[tether-deck](tether-deck/)** | A gyroscopic laser pointer, a presenter remote with notes and timer, and a wrist-controlled orbit tool for 3D models |
-| 👻 | **[phantom-beam](phantom-beam/)** | The flashlight and EMF meter in a 90-second haunted-corridor game: three waves, six entities, and the Matron last. You walk deeper on your own while the meter clicks faster and whispers come from the ghost's side. Lock on and the whisper moves into your hand, from the phone's own speaker. Banish a ghost and it streams out of the desktop toward you and lands in a jar on your phone. Jump scares can be turned off |
+| 👻 | **[phantom-beam](phantom-beam/)** | The flashlight and EMF meter in a 90-second haunted-corridor game: three waves, six entities, and the Matron last. The beam is narrow and the corridor dark, so you sweep to find them. You walk deeper on your own while the meter clicks faster and whispers come from the ghost's side. Lock on and the whisper moves into your hand, from the phone's own speaker. Banish a ghost and it streams out of the desktop toward you and lands in a jar on your phone. Jump scares can be turned off |
 
 > **No phone handy?** Click **"Try Virtual Phone (Split-View)"** in either app. The real controller page opens beside the desktop view in an iframe, linked over `BroadcastChannel` with the same protocol. Every feature can be tested on one laptop.
 
@@ -22,7 +22,7 @@ TetherKit is a lean, MIT-licensed skeleton (`tetherkit-core`) plus two very diff
 | --- | --- | --- |
 | ![The Matron in the flashlight beam on the desktop](docs/screenshots/phantom-hunt.png) | ![A banished entity's light streaming out of the corridor toward the player](docs/screenshots/phantom-stream.png) | ![The phone's EMF panel showing the entity sealed in a jar](docs/screenshots/phantom-capture-phone.png) |
 
-The entities are drawn with a shader: a domain-warped body, a frayed tail and a rim of light, and a burn line that eats them from the edges when they are banished. Candles gutter as they pass. On top sits a film look: bloom, grain, a vignette and a slight chromatic aberration that grows as sanity falls. No light on either screen flashes more than 3 times a second. A slow machine steps the film look and shadows down by itself (below 30 fps for 2 s); `?quality=high` or `?quality=low`, or the **FX** button, overrides it.
+The entities are painted in code: a pale woman with wet hair over her face, a gaunt hunched figure, a widow behind a lace veil. Nothing glows. The flashlight lights them with the same cone and fall-off as the walls, so only the part your beam touches is visible and the rest stays dark. They hold still, then snap to a new pose in a single frame. UV burns them away from the hem up. Candles gutter as they pass. On top sits a film look: bloom, grain, a vignette and a slight chromatic aberration that grows as sanity falls. No light on either screen flashes more than 3 times a second. A slow machine steps the film look and shadows down by itself (below 30 fps for 2 s); `?quality=high` or `?quality=low`, or the **FX** button, overrides it.
 
 ---
 
@@ -33,7 +33,7 @@ The entities are drawn with a shader: a domain-warped body, a frayed tail and a 
  ┌──────────────────────────┐   WebRTC P2P      ┌──────────────────────────┐
  │ TetherController         │ ─ tether-sensor ▶ │ TetherHost               │
  │  gyro → pointing vector  │   unordered 60 Hz │  seq guard → latest frame│
- │  recenter · EMA · touch  │ ◀ tether-control ▶│  actions · feedback/sync │
+ │  recenter · 1€ · touch   │ ◀ tether-control ▶│  actions · feedback/sync │
  │  vibrate · audio · glow  │   ordered         │  QR · HUD · emulator     │
  └────────────┬─────────────┘                   └────────────┬─────────────┘
               │      WSS signaling (+ relay if P2P fails in 4 s)     │
@@ -83,6 +83,8 @@ Open `https://my-app.example.com` **on the desktop**, so the QR code carries the
 | `pnpm build` | Production builds + core size check |
 | `pnpm size` | Core bundle size report |
 | `pnpm test:layout` / `pnpm test:pairing` | Playwright: phone layout at six sizes / single-use pairing end to end |
+| `pnpm test:link` / `pnpm test:phantom` | Playwright: taps queued while linking and the relay's link details / a phantom-beam ghost caught in a jar on the phone |
+| `pnpm playtest <app>` | The Kiro CLI playtester agent plays a session and writes a report to `docs/playtests/` |
 
 If port 5173 or 5174 is taken, run an app on another port with `pnpm --filter tether-deck exec vite --port 5183`.
 
@@ -94,7 +96,10 @@ tetherkit-core/   the skeleton SDK (protocol, transport, sensors, feedback, Reac
 signaling-relay/  WebSocket signaling + relay (in-memory rooms, rate limits) + Dockerfile + fly.toml
 tether-deck/      app 1: presenter remote, laser, 3D inspector
 phantom-beam/     app 2: horror flashlight / EMF game + game-rule property tests
+e2e/              Playwright suites (layout, pairing, link, phantom)
+scripts/          the Kiro CLI playtest runner
 docs/             deployment, testing, demo script, Kiro write-up, Devpost text
+video/            the demo video pipeline (no media committed)
 PRD.md            the product requirements (EARS) written before any code
 ARCHITECTURE.md   the system design written alongside the PRD
 ```
@@ -164,7 +169,9 @@ The `/.kiro` folder holds the full trail:
   - Saving protocol, sensor or feedback code runs the core property tests.
   - Saving game rules runs the game properties.
   - Saving the protocol spec asks the agent to reconcile the types.
+  - Saving controller UI or app styles runs the phone-layout check at six sizes.
   - A guard fails if `/.kiro` ever becomes git-ignored.
+- **A custom agent:** `.kiro/agents/playtester.json`, a read-only QA agent with the Playwright MCP server, run headless by Kiro CLI (`pnpm playtest <app>`) and as a sub-agent in the IDE.
 
 Details are in [docs/KIRO_WRITEUP.md](docs/KIRO_WRITEUP.md).
 
@@ -172,6 +179,9 @@ Details are in [docs/KIRO_WRITEUP.md](docs/KIRO_WRITEUP.md).
 - the deployment (Railway relay, Cloudflare Pages);
 - the `pairing-security` and `controller-reliability` specs. Kiro wrote their requirements, designs and task lists; Claude Code then implemented the tasks and kept the protocol spec in sync.
 - the `phantom-haunting` upgrade of phantom-beam (the jar capture, the shader entities and film look, three waves and the Matron, the voice in the phone, adaptive quality). Its design and task list were written in Claude Code too, not Kiro, and both are headed "Written outside Kiro" in [`.kiro/specs/phantom-haunting/`](.kiro/specs/phantom-haunting/). The phantom-beam requirements it changed (90 s, 6 entities, the 3-flashes-a-second rule) are marked "changed outside Kiro".
+- the realism pass on 2026-12-02: the narrow flashlight and the painted entities lit only by it, with twitching movement. It is an addendum to the `phantom-haunting` design, and the two phantom-beam criteria it changed are marked "changed outside Kiro".
+- the aim tuning on 2026-12-04: the flashlight follows a smaller wrist turn (±25° yaw and ±20° pitch for the full range, was ±40° and ±30°).
+- the demo video and its pipeline in [`video/`](video/).
 
 ## License
 
