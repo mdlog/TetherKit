@@ -8,7 +8,7 @@ TetherKit
 
 ## Elevator pitch (max 200 characters)
 
-Turn any phone into a motion controller, touchpad and haptic unit for a desktop web app. Scan a QR code: no install, no camera. One lean skeleton, two very different apps.
+Turn any phone into a motion controller, touchpad and haptic unit for a desktop web app. Scan a QR code: no install, no webcam. One lean skeleton, two very different apps.
 
 ## Category
 
@@ -23,7 +23,7 @@ Skeleton Crew
 
 ## Built with
 
-typescript, react, vite, three.js, webrtc, websockets, node.js, fast-check, vitest, kiro, railway, cloudflare-pages
+typescript, react, vite, three.js, webrtc, websockets, node.js, fast-check, vitest, kiro, claude-code, railway, cloudflare-pages
 
 ---
 
@@ -37,10 +37,10 @@ Wiring a phone to a desktop page by hand is a lot of plumbing: QR pairing, WebRT
 
 ### What it does
 
-You scan a QR code and the phone becomes a 60 Hz controller for the desktop page. Nothing is installed and the camera is never used. To show the skeleton is flexible, two apps with opposite moods are built on it:
+You scan a QR code and the phone becomes a 60 Hz controller for the desktop page. Nothing is installed, and there is no webcam tracking: the phone's own sensors do the work. To show the skeleton is flexible, two apps with opposite moods are built on it:
 
 - **tether-deck** (productivity): a gyroscopic laser pointer, a presenter remote that shows speaker notes and a timer on the phone, and a wrist-controlled orbit tool for 3D models. You can load your own Markdown slides or `.glb` model, and they are parsed in the browser without being uploaded.
-- **phantom-beam** (Kiroween horror): a 90-second haunted-corridor game in three waves, six entities in all, with the Matron last. The phone is your flashlight and EMF meter. As a ghost gets closer, the meter clicks and buzzes faster and whispers come from the ghost's side. Lock onto it and its whisper moves into your hand, from the phone's own speaker. Hold UV Surge and in a dark room the phone screen blazes purple and lights up the room; the banished ghost streams out of the desktop toward you and is sealed in a jar on your phone. The Matron takes twice the UV and, halfway through, blinks to the other side of the corridor. Jump scares can be turned off.
+- **phantom-beam** (Kiroween horror): a 90-second haunted-corridor game in three waves, six entities in all, with the Matron last. The phone is your flashlight and EMF meter. The beam is narrow and the corridor dark, so you have to sweep to find them: a pale woman with wet hair over her face, a gaunt hunched figure, a widow behind a lace veil. Each is lit only where your light falls, holds still, then twitches. As a ghost gets closer, the meter clicks and buzzes faster and whispers come from the ghost's side. Lock onto it and its whisper moves into your hand, from the phone's own speaker. Hold UV Surge and in a dark room the phone screen blazes purple and lights up the room; the banished ghost streams out of the desktop toward you and is sealed in a jar on your phone. The Matron takes twice the UV and, halfway through, blinks to the other side of the corridor. Jump scares can be turned off.
 
 **No phone handy?** Both apps have **Try Virtual Phone (Split-View)**. The real controller page opens beside the desktop view and links over `BroadcastChannel` with the same protocol, so every feature can be tested on one laptop.
 
@@ -51,12 +51,12 @@ You scan a QR code and the phone becomes a 60 Hz controller for the desktop page
 - **Fallbacks at every layer.** If WebRTC doesn't connect within 4 s, traffic goes through a WebSocket relay. If gyro permission is denied, or the page runs in an in-app browser, a touch trackpad takes over. On phones without the Vibration API (iOS), a Web Audio click and an edge glow stand in for it.
 - **Sensor math.** Pointing comes from the device's direction vector instead of raw Euler angles, so steep tilts don't flip. Deltas are wrapped to ±180° and smoothed by a One Euro filter: steady when the hand is still, nearly lag-free on a fast turn.
 - **signaling-relay** is a small Node WebSocket server with in-memory rooms, **single-use pairing** (the first phone claims the room and gets a resume secret; anyone else is refused and the host is told; "Pair a different phone" hands it over), hashed secrets, per-client rate limits keyed on one trusted client-IP source, and a 4 KB frame cap. Property tests back each of these claims (P12–P14 as one model-based test against the real room manager, P15 for the client address), along with a socket-level suite.
-- All 3D models, textures, ghost sprites and sounds are generated in code. The apps ship no image, model, font or audio files; the only images in the repo are documentation screenshots.
-- **The haunting look.** The entities are a shader (a domain-warped body, a frayed tail, a rim of light and a burn line when banished), candles gutter as they pass, and a film look adds bloom, grain, a vignette and an aberration that grows as sanity falls. No light on either screen flashes more than 3 times a second. A slow machine steps the effects down by itself (below 30 fps for 2 s).
+- All 3D models, textures, ghost figures and sounds are generated in code. The apps ship no image, model, font or audio files; the only images in the repo are documentation screenshots.
+- **The haunting look.** The entities are painted in code and lit only by the flashlight, with its cone and distance fall-off, so a ghost outside the beam stays dark. They hold still, then snap to a new pose in a single frame. UV burns them away from the hem up. Candles gutter as they pass, and a film look adds bloom, grain, a vignette and an aberration that grows as sanity falls. No light on either screen flashes more than 3 times a second. A slow machine steps the effects down by itself (below 30 fps for 2 s).
 
 I built it in the Kiro IDE, starting from an EARS-style PRD and architecture doc. Kiro specs, steering, hooks and property-based tests kept it honest as it changed. The details are in the "How I used Kiro" section.
 
-**Built outside Kiro.** My Kiroween Kiro credits ran out on 2026-12-01, and I continued in Claude Code: the deployment, the implementation of the `pairing-security` and `controller-reliability` specs that Kiro had written, and the whole `phantom-haunting` upgrade of phantom-beam (the jar capture, shader entities and film look, waves and the Matron, the voice in the phone, adaptive quality). That upgrade's design and task list were written in Claude Code as well; they live in `.kiro/specs/phantom-haunting/` headed "Written outside Kiro", and the git history shows every commit.
+**Built outside Kiro.** My Kiroween Kiro credits ran out on 2026-12-01, and I continued in Claude Code: the deployment, the implementation of the `pairing-security` and `controller-reliability` specs that Kiro had written, and the whole `phantom-haunting` upgrade of phantom-beam (the jar capture, shader entities and film look, waves and the Matron, the voice in the phone, adaptive quality), and the realism pass on 2026-12-02 (the narrow flashlight and the painted, beam-lit entities). Their design (with a task list for the upgrade, and an addendum for the realism pass) was written in Claude Code as well; it lives in `.kiro/specs/phantom-haunting/` headed "Written outside Kiro", and the git history shows every commit.
 
 ### Challenges I ran into
 
@@ -70,7 +70,7 @@ I built it in the Kiro IDE, starting from an EARS-style PRD and architecture doc
 
 - A 16.3 KB (gzipped) core that carries two very different apps.
 - Every feature can be tested on a single laptop through the Virtual Phone, which matters because judges may not pick up a phone.
-- 15 fast-check properties (33 tests) over the protocol, sensor math, feedback and game rules. The decoder is fuzzed with 2,000 runs per property and never throws.
+- 57 fast-check properties over the protocol, sensor math, feedback, the relay and the game rules. The decoder is fuzzed with 2,000 runs per property and never throws.
 - Feedback goes both ways: the phone steers the desktop, and the desktop pushes EMF readings, haptics, audio and even a screen flash back into your hand.
 
 ### What I learned

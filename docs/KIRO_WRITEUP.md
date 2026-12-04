@@ -5,9 +5,10 @@
 | Kiro feature | What is in the repo | What it did for the project |
 | --- | --- | --- |
 | **Kiro IDE agent** (Autopilot) | One long build session: 18 prompts, 561 agent tool calls | Turned an EARS-style PRD and architecture doc into the core SDK, the relay and both apps |
-| **Specs** | 3 specs in `.kiro/specs/`: `tether-protocol` (12 requirements, 48 tasks), `tether-deck` (5 requirements, 26 tasks), `phantom-beam` (9 requirements, 39 tasks) | Every message type, sensor formula and game rule has a written contract and a numbered correctness property |
-| **Steering** | 5 files: 3 always included, 2 scoped with `fileMatch` | Browser-sensor and protocol rules load only when that code is open |
-| **Agent hooks** | 4 hooks, created with Kiro's hook tool. They fired **21 times** during the build | Property tests run on every save, and a spec edit makes the agent reconcile the protocol code |
+| **Specs** | Kiro wrote 7 of the 8 specs in `.kiro/specs/`. The build ran on `tether-protocol` (12 requirements, 48 tasks), `tether-deck` (5 requirements, 26 tasks) and `phantom-beam` (9 requirements, 39 tasks). `pairing-security` and `controller-reliability` came after real-phone testing and a design review. `tetherkit-mcp` and `tetherkit-starter` are written but not built. (`phantom-haunting` was written outside Kiro.) | Every message type, sensor formula and game rule has a written contract and a numbered correctness property |
+| **Steering** | 7 files: 5 always included, 2 scoped with `fileMatch` | Browser-sensor and protocol rules load only when that code is open |
+| **Agent hooks** | 5 hooks, created with Kiro's hook tool. The first four fired **21 times** during the build | Property tests and a phone-layout check run on every save, and a spec edit makes the agent reconcile the protocol code |
+| **Custom agent, MCP and Kiro CLI** | `.kiro/agents/playtester.json`: a read-only QA agent with the Playwright MCP server, run headless by Kiro CLI (`pnpm playtest <app>`) and as a sub-agent in the IDE | Plays a real session as the phone and writes a dated report (`docs/playtests/`) |
 | **Property-based testing** | 11 core properties (27 tests) and 4 game-rule properties (6 tests) with fast-check, up to 2,000 runs per property | Caught a vacuous property and a flaky guard, and pinned down a filter rewrite |
 
 ## Starting point: a spec before any code
@@ -42,7 +43,7 @@ Scoping the strict rules with `fileMatch` helped most. The sensor rules load onl
 
 ## Agent hooks (`.kiro/hooks/`)
 
-The agent created all four hooks with Kiro's hook tool. The counts come from the build session log.
+The agent created all five hooks with Kiro's hook tool. The counts come from the build session log; `check-phone-layout` was added later, with the phone-layout fix.
 
 | Hook | Trigger | Action | Fired |
 | --- | --- | --- | --- |
@@ -50,6 +51,7 @@ The agent created all four hooks with Kiro's hook tool. The counts come from the
 | `sync-protocol-on-spec-save` | PostFileSave on the protocol `requirements.md` / `design.md` | Agent prompt: reconcile `types.ts`, `codec.ts`, `signal-types.ts` and the property table, then run tests and typecheck | 6× |
 | `run-core-pbt-on-edit` | PostFileSave on `tetherkit-core/src/(protocol\|sensors\|feedback)/*.ts` | `pnpm --filter tetherkit-core test:pbt` | 5× |
 | `guard-kiro-not-ignored` | PostFileSave on `.gitignore` | Fails loudly if `/.kiro` becomes git-ignored, which would disqualify the entry | safety net |
+| `check-phone-layout` | PostFileSave on controller UI, the UI kit and app stylesheets | `pnpm test:layout`: the phone controller at 6 sizes, both apps, every link badge; fails if the page scrolls or a main action leaves the screen | added with the layout fix |
 
 The two test hooks are shell commands, so they cost no credits. Only the spec-sync hook calls the agent, because reconciling code with a changed spec needs judgment.
 
@@ -68,9 +70,18 @@ The phantom-beam rules are pure functions, so the agent ran a headless balance s
 
 Adding auto-walk changed the closing speed between player and ghosts, so the same simulation drove a second retune. The first walking speed (0.6 m/s with a strong EMF brake) gave only 5–10 m of travel per hunt, which didn't feel like moving through a corridor. With the final values (1.0 m/s, brake 0.5, slower ghosts), perfect aim wins in about 19 s. A slow player with a wobbly ±6° aim walks about 18 m and still wins in about 32 s, and an idle player loses at about 26 s. The spec's G5 row records these numbers.
 
-## MCP, Powers, custom agents, Kiro Crew
+## Custom agent, MCP and Kiro CLI
 
-Not used in this build.
+`.kiro/agents/playtester.json` is a read-only QA agent. Through the Playwright MCP server it opens the host page, joins as the phone from a second tab, plays a scripted session, and reports link time, transport, feedback events and the result. On 2026-12-01 it ran on both surfaces:
+
+- **Kiro CLI**, unattended: `pnpm playtest <app>` starts the servers, runs `kiro-cli chat --no-interactive --agent playtester`, and saves a dated report to `docs/playtests/`. tether-deck passed in 212 s; phantom-beam passed (won 4/4) in 108 s.
+- **Kiro IDE**, as a sub-agent of the main chat: phantom-beam passed (won 4/4) in about 3 minutes, and the run found a deprecated shadow-map setting.
+
+`docs/KIRO_CLI_VS_IDE.md` compares the two.
+
+## Not used
+
+Powers and Kiro Crew.
 
 ## Built outside Kiro
 
