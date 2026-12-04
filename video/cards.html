@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>TetherKit demo cards</title>
+<!--
+  Full-screen cards for the demo video, filmed at 1920×1080 by record.ts (one section per beat,
+  chosen by location.hash). Elements with data-step="n" appear when record.ts calls step(n) at a
+  phrase of the narration. Code and .kiro excerpts are filled in by record.ts from the repo
+  files, verbatim (fill(id, text)).
+-->
+<style>
+  :root {
+    --bg: #070a0e; --panel: #0e141b; --line: #1d2833; --text: #e9eff4; --muted: #8796a5;
+    --cyan: #5ce1e6; --purple: #b67bff; --red: #ff5f6d; --green: #43e08f; --amber: #ffc857;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1920px; height: 1080px; overflow: hidden; background: var(--bg); color: var(--text);
+    font-family: Inter, 'Inter Display', 'DejaVu Sans', sans-serif; -webkit-font-smoothing: antialiased; }
+  section { display: none; position: absolute; inset: 0; padding: 120px 150px; }
+  section.on { display: block; }
+  body::before { content: ''; position: absolute; inset: 0; pointer-events: none;
+    background: radial-gradient(1200px 700px at 78% 18%, rgba(92,225,230,.09), transparent 60%),
+                radial-gradient(900px 600px at 10% 100%, rgba(182,123,255,.08), transparent 60%); }
+  .kicker { font: 700 26px/1 'DejaVu Sans Mono', monospace; letter-spacing: .28em; color: var(--cyan); margin-bottom: 34px; }
+  h1 { font: 800 76px/1.06 'Inter Display', Inter, sans-serif; letter-spacing: -.02em; max-width: 1500px; }
+  h1 em { font-style: normal; color: var(--cyan); }
+  .muted { color: var(--muted); }
+  [data-step] { opacity: 0; transform: translateY(18px); transition: opacity .45s ease, transform .45s ease; }
+  [data-step].shown { opacity: 1; transform: none; }
+  pre, code, .mono { font-family: 'DejaVu Sans Mono', monospace; }
+
+  /* problem */
+  .options { display: flex; gap: 36px; margin-top: 70px; }
+  .opt { flex: 1; background: var(--panel); border: 1px solid var(--line); border-radius: 22px; padding: 34px 38px; position: relative; }
+  .opt h3 { font: 700 38px/1.1 Inter, sans-serif; margin-bottom: 14px; }
+  .opt p { font-size: 29px; line-height: 1.35; color: var(--muted); }
+  .opt .x { position: absolute; top: 28px; right: 32px; width: 46px; height: 46px; border-radius: 50%;
+    background: rgba(255,95,109,.14); color: var(--red); font: 800 30px/46px Inter, sans-serif; text-align: center; }
+  .pocket { margin-top: 64px; }
+  .pocket h2 { font: 700 40px/1.2 Inter, sans-serif; margin-bottom: 26px; }
+  .chips { display: flex; gap: 22px; }
+  .chip { display: flex; align-items: center; gap: 16px; padding: 18px 30px; border-radius: 999px; font: 600 32px/1 Inter, sans-serif;
+    background: rgba(92,225,230,.1); border: 1px solid rgba(92,225,230,.35); color: #dffbfc; }
+  .chip svg { width: 34px; height: 34px; stroke: var(--cyan); fill: none; stroke-width: 2.2; }
+
+  /* gap */
+  .rows { margin-top: 64px; display: grid; grid-template-columns: 1fr 1fr; column-gap: 60px; row-gap: 24px; max-width: 1620px; }
+  .rows .head { font: 700 24px/1 'DejaVu Sans Mono', monospace; letter-spacing: .2em; color: var(--muted); padding-bottom: 6px; }
+  .rows .head.tk { color: var(--green); }
+  .prob, .ans { font: 600 36px/1.2 Inter, sans-serif; padding: 26px 32px; border-radius: 18px; }
+  .prob { background: var(--panel); border: 1px solid var(--line); }
+  .prob b { color: var(--red); margin-right: 14px; }
+  .ans { background: rgba(67,224,143,.08); border: 1px solid rgba(67,224,143,.32); color: #d9fbe8; }
+  .ans b { color: var(--green); margin-right: 14px; }
+
+  /* channels */
+  .diagram { position: relative; margin-top: 56px; height: 470px; }
+  .node { position: absolute; top: 40px; width: 250px; height: 390px; border-radius: 30px; border: 2px solid var(--line); background: var(--panel);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; font: 700 34px/1 Inter, sans-serif; }
+  .node small { font: 500 22px/1.3 'DejaVu Sans Mono', monospace; color: var(--muted); text-align: center; }
+  .node.phone { left: 0; width: 210px; border-radius: 40px; }
+  .node.desk { right: 0; width: 330px; height: 250px; top: 110px; }
+  .lane { position: absolute; left: 260px; right: 380px; height: 120px; }
+  .lane.a { top: 70px; } .lane.b { top: 270px; }
+  .lane .rail { position: absolute; left: 0; right: 0; top: 58px; height: 4px; border-radius: 2px; }
+  .lane.a .rail { background: linear-gradient(90deg, rgba(92,225,230,.15), rgba(92,225,230,.6)); }
+  .lane.b .rail { background: linear-gradient(90deg, rgba(182,123,255,.6), rgba(182,123,255,.6)); }
+  .lane .label { position: absolute; left: 30px; top: 0; font: 700 30px/1 'DejaVu Sans Mono', monospace; }
+  .lane.a .label { color: var(--cyan); } .lane.b .label { color: var(--purple); }
+  .lane .tag { position: absolute; left: 30px; top: 78px; font: 500 25px/1.3 Inter, sans-serif; color: var(--muted); }
+  .pkt { position: absolute; top: 48px; width: 24px; height: 24px; border-radius: 6px; left: 0; opacity: 0; }
+  .lane.a .pkt { background: var(--cyan); box-shadow: 0 0 18px rgba(92,225,230,.7); }
+  .lane.b .pkt { background: var(--purple); box-shadow: 0 0 18px rgba(182,123,255,.7); }
+  .lane.a.shown .pkt { animation: run 1.5s linear infinite; }
+  .lane.a.shown .pkt:nth-child(4) { animation-delay: .3s; } .lane.a.shown .pkt:nth-child(5) { animation-delay: .6s; }
+  .lane.a.shown .pkt:nth-child(6) { animation-delay: .9s; } .lane.a.shown .pkt:nth-child(7) { animation-delay: 1.2s; }
+  .lane.a.lossy .pkt:nth-child(5) { animation-name: lost; }
+  @keyframes run { 0% { left: 0; opacity: 0 } 8% { opacity: 1 } 92% { opacity: 1 } 100% { left: calc(100% - 24px); opacity: 0 } }
+  @keyframes lost { 0% { left: 0; opacity: 0 } 8% { opacity: 1 } 45% { left: 45%; opacity: 1; transform: none } 60% { left: 50%; opacity: 0; transform: scale(1.8) } 100% { left: 50%; opacity: 0 } }
+  .lost-x { position: absolute; left: calc(50% - 22px); top: 28px; font: 800 44px/1 Inter, sans-serif; color: var(--red); opacity: 0; transition: opacity .3s; }
+  .lane.a.lossy .lost-x { opacity: 1; }
+  .lane.b.shown .pkt.fwd { animation: run 2s linear infinite; }
+  .lane.b.shown .pkt.back { animation: back 2s linear infinite; animation-delay: 1s; }
+  @keyframes back { 0% { left: calc(100% - 24px); opacity: 0 } 8% { opacity: 1 } 92% { opacity: 1 } 100% { left: 0; opacity: 0 } }
+  .lane .ends { position: absolute; right: 0; top: 78px; font: 600 25px/1.3 Inter, sans-serif; color: var(--text); text-align: right; }
+  .lane.b .ends .talk { color: var(--purple); transition: color .3s, text-shadow .3s; }
+  .lane.b.talk .ends .talk { color: #fff; text-shadow: 0 0 18px rgba(182,123,255,.9); }
+  .code { margin-top: 20px; background: #05080b; border: 1px solid var(--line); border-radius: 16px; padding: 22px 28px; }
+  .code .file { font: 600 21px/1 'DejaVu Sans Mono', monospace; color: var(--muted); margin-bottom: 14px; }
+  .code pre { font-size: 25px; line-height: 1.5; color: #cfe3ee; white-space: pre; }
+
+  /* kiro */
+  .grid { margin-top: 44px; display: grid; grid-template-columns: 1fr 1fr; gap: 26px; }
+  .panel { background: #05080b; border: 1px solid var(--line); border-radius: 18px; padding: 22px 26px; height: 318px; overflow: hidden; }
+  .panel .file { font: 600 20px/1 'DejaVu Sans Mono', monospace; color: var(--cyan); margin-bottom: 14px; display: flex; justify-content: space-between; }
+  .panel .file span { color: var(--muted); }
+  .panel pre { font-size: 19.5px; line-height: 1.5; color: #cfe3ee; white-space: pre-wrap; word-break: break-word; }
+  .panel.term pre { color: #b9f5d0; }
+  .panel.term .sum { margin-top: 10px; font: 700 26px/1.2 Inter, sans-serif; color: var(--green); }
+  .foot { position: absolute; left: 150px; right: 150px; bottom: 56px; font: 400 21px/1.4 Inter, sans-serif; color: var(--muted); }
+
+  /* end */
+  #end { display: none; text-align: left; }
+  #end.on { display: flex; flex-direction: column; justify-content: center; }
+  .logo { font: 800 150px/1 'Inter Display', Inter, sans-serif; letter-spacing: -.03em;
+    background: linear-gradient(90deg, #fff 30%, var(--cyan)); -webkit-background-clip: text; color: transparent; }
+  .tag { font: 400 52px/1.2 Inter, sans-serif; color: #c9d6e0; margin-top: 18px; }
+  .links { margin-top: 70px; display: grid; grid-template-columns: auto 1fr; gap: 20px 40px; font-size: 36px; align-items: baseline; }
+  .links .u { font-family: 'DejaVu Sans Mono', monospace; color: var(--cyan); }
+  .links .d { color: var(--muted); font-size: 30px; }
+  .event { margin-top: 70px; font: 700 24px/1 'DejaVu Sans Mono', monospace; letter-spacing: .25em; color: var(--muted); }
+
+
+  .flabel { font: 700 22px/1 'DejaVu Sans Mono', monospace; letter-spacing: .2em; fill: #8796a5; }
+  .flabel.live { fill: #ff5f6d; }
+
+  /* keep every card's content above the burned-in captions (they start near y = 896) */
+  #channels h1 { font-size: 62px; }
+  #channels .diagram { margin-top: 30px; height: 430px; }
+  #gap .rows { row-gap: 16px; }
+  #gap .prob, #gap .ans { padding: 20px 30px; }
+  #kiro .grid { margin-top: 34px; }
+  #kiro .panel { height: 246px; }
+  #kiro .foot { top: 830px; bottom: auto; font-size: 23px; line-height: 1.4; color: var(--amber); }
+  /* the frame around the desktop + phone in the duo layout: opaque except two holes (an SVG mask) */
+  #duoframe, #realframe { padding: 0; }
+  html.frame, html.frame body { background: transparent; }
+  html.frame body::before { display: none; }
+</style>
+</head>
+<body>
+
+<section id="problem">
+  <div class="kicker" data-step="0">THE PROBLEM</div>
+  <h1 data-step="0">Web apps on a big screen are still <em>stuck with a mouse</em>.</h1>
+  <div class="options">
+    <div class="opt" data-step="1"><div class="x">✕</div><h3>Webcam tracking</h3><p>Fails in the dark.<br>Asks for your camera.</p></div>
+    <div class="opt" data-step="2"><div class="x">✕</div><h3>Companion app</h3><p>An install, an app store,<br>before anyone can play.</p></div>
+  </div>
+  <div class="pocket" data-step="3">
+    <h2>Already in every pocket:</h2>
+    <div class="chips">
+      <div class="chip"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="9" ry="3.5"/><circle cx="12" cy="12" r="1.6"/></svg>Gyroscope</div>
+      <div class="chip"><svg viewBox="0 0 24 24"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><circle cx="12" cy="13" r="2.2"/></svg>Touchscreen</div>
+      <div class="chip"><svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg>Speaker</div>
+      <div class="chip"><svg viewBox="0 0 24 24"><rect x="8" y="3" width="8" height="18" rx="2"/><path d="M4 8v8M2 10v4M20 8v8M22 10v4"/></svg>Vibration motor</div>
+    </div>
+  </div>
+</section>
+
+<section id="gap">
+  <div class="kicker" data-step="0">WHY IT'S HARD</div>
+  <h1 data-step="0">Phone controllers aren't new.<br><em>Surviving a real room</em> is the hard part.</h1>
+  <div class="rows">
+    <div class="head" data-step="1">IN A REAL ROOM</div><div class="head tk" data-step="5">TETHERKIT</div>
+    <div class="prob" data-step="1"><b>✕</b>A network that blocks peer-to-peer</div><div class="ans" data-step="5"><b>✓</b>Relay takes over by itself</div>
+    <div class="prob" data-step="2"><b>✕</b>iOS permission rules</div><div class="ans" data-step="5"><b>✓</b>One tap: sensors, audio, wake lock</div>
+    <div class="prob" data-step="3"><b>✕</b>A stranger scanning your code</div><div class="ans" data-step="5"><b>✓</b>Single-use pairing</div>
+    <div class="prob" data-step="4"><b>✕</b>A lost packet freezes the pointer</div><div class="ans" data-step="5"><b>✓</b>Unordered sensor channel</div>
+  </div>
+</section>
+
+<section id="channels">
+  <div class="kicker" data-step="0">WHAT'S DIFFERENT · 1</div>
+  <h1 data-step="0">Two data channels, <em>one in each direction of trust</em>.</h1>
+  <div class="diagram">
+    <div class="node phone" data-step="0">Phone<small>60 Hz<br>motion</small></div>
+    <div class="lane a" data-step="1"><div class="rail"></div><div class="label">tether-sensor</div><div class="tag">unordered · no retransmits</div>
+      <div class="pkt"></div><div class="pkt"></div><div class="pkt"></div><div class="pkt"></div><div class="pkt"></div><div class="lost-x">✕</div>
+      <div class="ends">a lost frame never delays<br>a newer one</div></div>
+    <div class="lane b" data-step="3"><div class="rail"></div><div class="label">tether-control</div><div class="tag">reliable · ordered</div>
+      <div class="pkt fwd"></div><div class="pkt back"></div>
+      <div class="ends">actions →<br><span class="talk">← haptics · audio · light · game state</span></div></div>
+    <div class="node desk" data-step="0">Desktop<small>any web page</small></div>
+  </div>
+  <div class="code" data-step="1"><div class="file">tetherkit-core/src/transport/rtc-session.ts</div><pre id="code-channels"></pre></div>
+</section>
+
+<section id="kiro">
+  <div class="kicker" data-step="0">BUILT IN KIRO</div>
+  <h1 data-step="0">Spec first. <em>Every save is checked.</em></h1>
+  <div class="grid">
+    <div class="panel" data-step="1"><div class="file">.kiro/specs/tether-protocol/requirements.md <span>EARS</span></div><pre id="kiro-spec"></pre></div>
+    <div class="panel" data-step="2"><div class="file">.kiro/steering/sensor-browser-safety.md <span>steering</span></div><pre id="kiro-steering"></pre></div>
+    <div class="panel" data-step="3"><div class="file">.kiro/hooks/run-core-pbt-on-edit.json <span>hook</span></div><pre id="kiro-hook"></pre></div>
+    <div class="panel term" data-step="4"><div class="file">pnpm --filter tetherkit-core test:pbt <span>fast-check</span></div><pre id="kiro-term"></pre><div class="sum" id="kiro-sum"></div></div>
+  </div>
+  <div class="foot" data-step="0" id="kiro-foot"></div>
+</section>
+
+<section id="end">
+  <div class="logo" data-step="0">TetherKit</div>
+  <div class="tag" data-step="0">Your phone is the controller.</div>
+  <div class="links" data-step="1">
+    <span class="u">tetherkit.pages.dev</span><span class="d">tether-deck · presenter, laser, 3D inspector</span>
+    <span class="u">phantom-beam.pages.dev</span><span class="d">phantom-beam · a ghost hunt</span>
+    <span class="u">github.com/mdlog/TetherKit</span><span class="d">the skeleton · MIT</span>
+  </div>
+  <div class="event" data-step="1">KIROWEEN 2026 · SKELETON CREW</div>
+</section>
+
+<section id="duoframe">
+  <svg width="1920" height="1080" viewBox="0 0 1920 1080">
+    <defs>
+      <radialGradient id="glow" cx="0.75" cy="0.1" r="0.8"><stop offset="0" stop-color="#0f1a22"/><stop offset="1" stop-color="#070a0e"/></radialGradient>
+      <mask id="holes">
+        <rect width="1920" height="1080" fill="white"/>
+        <rect x="40" y="100" width="1360" height="765" rx="16" fill="black"/>
+        <rect x="1472" y="118" width="390" height="844" rx="34" fill="black"/>
+      </mask>
+    </defs>
+    <rect width="1920" height="1080" fill="url(#glow)" mask="url(#holes)"/>
+    <rect x="39" y="99" width="1362" height="767" rx="17" fill="none" stroke="#22303c" stroke-width="2"/>
+    <rect x="1465" y="111" width="404" height="858" rx="41" fill="none" stroke="#1b232c" stroke-width="14"/>
+    <rect x="1457" y="103" width="420" height="874" rx="49" fill="none" stroke="#2b3743" stroke-width="2"/>
+    <text class="flabel" x="40" y="72">SCREEN CAPTURE · LIVE SITE · SCRIPTED PHONE</text>
+  </svg>
+</section>
+
+<section id="realframe">
+  <svg width="1920" height="1080" viewBox="0 0 1920 1080">
+    <defs>
+      <radialGradient id="glow2" cx="0.75" cy="0.1" r="0.8"><stop offset="0" stop-color="#0f1a22"/><stop offset="1" stop-color="#070a0e"/></radialGradient>
+      <mask id="holes2">
+        <rect width="1920" height="1080" fill="white"/>
+        <rect x="40" y="100" width="1360" height="765" rx="16" fill="black"/>
+        <rect x="1440" y="100" width="440" height="765" rx="16" fill="black"/>
+      </mask>
+    </defs>
+    <rect width="1920" height="1080" fill="url(#glow2)" mask="url(#holes2)"/>
+    <rect x="39" y="99" width="1362" height="767" rx="17" fill="none" stroke="#22303c" stroke-width="2"/>
+    <rect x="1439" y="99" width="442" height="767" rx="17" fill="none" stroke="#22303c" stroke-width="2"/>
+    <circle cx="50" cy="64" r="8" fill="#ff5f6d"/>
+    <text class="flabel live" x="68" y="72">FILMED ON CAMERA · REAL PHONE, REAL LAPTOP</text>
+    <text class="flabel" x="1440" y="72">IN MY HAND</text>
+  </svg>
+</section>
+
+<script>
+  function show() {
+    const id = location.hash.slice(1) || 'problem';
+    document.documentElement.classList.toggle('frame', id === 'duoframe' || id === 'realframe');
+    document.querySelectorAll('section').forEach((s) => s.classList.toggle('on', s.id === id));
+  }
+  window.addEventListener('hashchange', show);
+  show();
+  /** Reveal every element of the visible card whose data-step is at most n. */
+  window.step = (n) => {
+    document.querySelectorAll('section.on [data-step]').forEach((el) => {
+      if (Number(el.dataset.step) <= n) el.classList.add('shown');
+    });
+  };
+  window.cls = (selector, name, on = true) => document.querySelectorAll(selector).forEach((el) => el.classList.toggle(name, on));
+  window.fill = (id, text) => { document.getElementById(id).textContent = text; };
+</script>
+</body>
+</html>

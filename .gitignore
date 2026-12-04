@@ -26,3 +26,8 @@ Thumbs.db
 
 # NOTE: the /.kiro directory is intentionally tracked.
 # Kiroween rules require it at the repo root; do not add it here.
+
+# Demo video pipeline output, its Python venv and the owner's real-device clips (media is never committed)
+video/out/
+video/.venv/
+video/real/
