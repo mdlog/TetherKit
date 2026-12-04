@@ -18,6 +18,10 @@ TetherKit is MIT licensed (see `LICENSE`). It uses the open-source components be
 | --- | --- | --- | --- |
 | [ws](https://github.com/websockets/ws) | WebSocket server | MIT | Einar Otto Stangvik, Arnout Kazemier, Luigi Pinca and contributors |
 
+## README logo (not shipped)
+
+The wordmark in `docs/brand/tetherkit-logo-*.svg` is the word "TetherKit" set in [Inter Display](https://github.com/rsms/inter) Bold and converted to outlines by `docs/brand/make_logo.py`. Inter is licensed under the SIL Open Font License 1.1 (Copyright The Inter Project Authors). The tech-stack badges in the README are served by [shields.io](https://shields.io) with [Simple Icons](https://simpleicons.org) logos (CC0); each logo is a trademark of its owner.
+
 ## Build and test tooling (not shipped)
 
 | Component | License |

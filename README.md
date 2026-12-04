@@ -1,8 +1,53 @@
-# TetherKit
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/tetherkit-logo-dark.svg">
+    <img alt="TetherKit" src="docs/brand/tetherkit-logo-light.svg" width="360">
+  </picture>
+</h1>
 
-[![CI](https://github.com/mdlog/TetherKit/actions/workflows/ci.yml/badge.svg)](https://github.com/mdlog/TetherKit/actions/workflows/ci.yml)
+<p align="center">
+  <strong>Turn any phone into a motion controller, touchpad and haptic unit for your desktop web app.</strong><br>
+  Scan a QR code and go: no install, no camera, no app store.
+</p>
 
-**Turn any phone into a motion controller, touchpad and haptic unit for your desktop web app. Scan a QR code and go: no install, no camera, no app store.**
+<p align="center">
+  <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-3178C6?style=for-the-badge&logo=typescript&logoColor=white">
+  <img alt="React" src="https://img.shields.io/badge/React-20232A?style=for-the-badge&logo=react&logoColor=61DAFB">
+  <img alt="Vite" src="https://img.shields.io/badge/Vite-646CFF?style=for-the-badge&logo=vite&logoColor=white">
+  <img alt="three.js" src="https://img.shields.io/badge/three.js-000000?style=for-the-badge&logo=threedotjs&logoColor=white">
+  <img alt="WebRTC" src="https://img.shields.io/badge/WebRTC-333333?style=for-the-badge&logo=webrtc&logoColor=white">
+  <img alt="WebSockets" src="https://img.shields.io/badge/WebSockets-4A5568?style=for-the-badge">
+  <br>
+  <img alt="Node.js" src="https://img.shields.io/badge/Node.js-5FA04E?style=for-the-badge&logo=nodedotjs&logoColor=white">
+  <img alt="pnpm" src="https://img.shields.io/badge/pnpm-F69220?style=for-the-badge&logo=pnpm&logoColor=white">
+  <img alt="Vitest" src="https://img.shields.io/badge/Vitest-6E9F18?style=for-the-badge&logo=vitest&logoColor=white">
+  <img alt="fast-check" src="https://img.shields.io/badge/fast--check-2D3748?style=for-the-badge">
+  <img alt="Playwright" src="https://img.shields.io/badge/Playwright-2EAD33?style=for-the-badge">
+  <br>
+  <img alt="Cloudflare Pages" src="https://img.shields.io/badge/Cloudflare%20Pages-F38020?style=for-the-badge&logo=cloudflarepages&logoColor=white">
+  <img alt="Railway" src="https://img.shields.io/badge/Railway-0B0D0E?style=for-the-badge&logo=railway&logoColor=white">
+  <img alt="Docker" src="https://img.shields.io/badge/Docker-2496ED?style=for-the-badge&logo=docker&logoColor=white">
+  <img alt="GitHub Actions" src="https://img.shields.io/badge/GitHub%20Actions-2088FF?style=for-the-badge&logo=githubactions&logoColor=white">
+  <img alt="Kiro" src="https://img.shields.io/badge/Kiro-7B3FE4?style=for-the-badge">
+  <img alt="Claude Code" src="https://img.shields.io/badge/Claude%20Code-D97757?style=for-the-badge&logo=claude&logoColor=white">
+</p>
+
+<p align="center">
+  <a href="https://github.com/mdlog/TetherKit/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/mdlog/TetherKit/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue"></a>
+  <img alt="Core bundle: 16.3 KB gzip" src="https://img.shields.io/badge/core-16.3%20KB%20gzip-5ce1e6">
+  <a href="https://kiroween.devpost.com/"><img alt="Kiroween 2026: Skeleton Crew" src="https://img.shields.io/badge/Kiroween%202026-Skeleton%20Crew-7B3FE4"></a>
+</p>
+
+<p align="center">
+  <a href="https://tetherkit.pages.dev"><b>Live: tether-deck</b></a> ·
+  <a href="https://phantom-beam.pages.dev"><b>Live: phantom-beam</b></a> ·
+  <a href="https://youtu.be/VAzbgKqxOU0"><b>Demo video (2:40)</b></a> ·
+  <a href="https://devpost.com/software/tetherkit"><b>Devpost</b></a>
+  <br><sub>No login needed.</sub>
+</p>
+
+---
 
 TetherKit is a lean, MIT-licensed skeleton (`tetherkit-core`) plus two very different apps built on it. It is my entry for the **Kiroween 2026, Skeleton Crew** category.
 
@@ -13,8 +58,6 @@ TetherKit is a lean, MIT-licensed skeleton (`tetherkit-core`) plus two very diff
 
 > **No phone handy?** Click **"Try Virtual Phone (Split-View)"** in either app. The real controller page opens beside the desktop view in an iframe, linked over `BroadcastChannel` with the same protocol. Every feature can be tested on one laptop.
 
-**Live demo:** [tether-deck](https://tetherkit.pages.dev) · [phantom-beam](https://phantom-beam.pages.dev) (no login needed)
-**Video:** [https://youtu.be/VAzbgKqxOU0](https://youtu.be/VAzbgKqxOU0) (2:40)
 
 ### One ghost, two screens
 
