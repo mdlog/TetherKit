@@ -96,4 +96,5 @@ My Kiroween Kiro credits ran out on 2026-12-01. Everything after that was done i
   - three waves in 90 s, six entities, and the Matron, who takes twice the UV and blinks once to the other side;
   - the locked entity's voice moving into the phone's speaker.
 - **The realism pass (2026-12-02):** a narrow flashlight that reveals only what it lights, three painted entities lit by it (a pale woman with her hair over her face, a gaunt hunched figure, a veiled widow) and twitching, stuttering movement. It is described in an addendum to `.kiro/specs/phantom-haunting/design.md`, and the two phantom-beam criteria it changed are marked "changed outside Kiro".
+- **The aim tuning (2026-12-04):** on a real phone the flashlight moved too little for the hand, so the phone now maps ±25° of yaw and ±20° of pitch to the beam's full range (was ±40° and ±30°), and the beam's inertia on the desktop is lighter (45 ms, was 71 ms).
 - **The phantom-beam spec it changed** (90 s, 6 entities, the waves and the Matron, the 3-flashes-a-second rule) carries "changed outside Kiro" notes next to each edited criterion in `.kiro/specs/phantom-beam/requirements.md`.

@@ -19,7 +19,7 @@ Skeleton Crew
 - Repository: https://github.com/mdlog/TetherKit
 - tether-deck (app 1): https://tetherkit.pages.dev
 - phantom-beam (app 2): https://phantom-beam.pages.dev
-- Demo video: `https://youtu.be/<id>`
+- Demo video: https://youtu.be/VAzbgKqxOU0
 
 ## Built with
 
@@ -56,7 +56,7 @@ You scan a QR code and the phone becomes a 60 Hz controller for the desktop page
 
 I built it in the Kiro IDE, starting from an EARS-style PRD and architecture doc. Kiro specs, steering, hooks and property-based tests kept it honest as it changed. The details are in the "How I used Kiro" section.
 
-**Built outside Kiro.** My Kiroween Kiro credits ran out on 2026-12-01, and I continued in Claude Code: the deployment, the implementation of the `pairing-security` and `controller-reliability` specs that Kiro had written, and the whole `phantom-haunting` upgrade of phantom-beam (the jar capture, shader entities and film look, waves and the Matron, the voice in the phone, adaptive quality), and the realism pass on 2026-12-02 (the narrow flashlight and the painted, beam-lit entities). Their design (with a task list for the upgrade, and an addendum for the realism pass) was written in Claude Code as well; it lives in `.kiro/specs/phantom-haunting/` headed "Written outside Kiro", and the git history shows every commit.
+**Built outside Kiro.** My Kiroween Kiro credits ran out on 2026-12-01, and I continued in Claude Code: the deployment, the implementation of the `pairing-security` and `controller-reliability` specs that Kiro had written, and the whole `phantom-haunting` upgrade of phantom-beam (the jar capture, shader entities and film look, waves and the Matron, the voice in the phone, adaptive quality), the realism pass on 2026-12-02 (the narrow flashlight and the painted, beam-lit entities), and the aim tuning on 2026-12-04 (the flashlight now follows a smaller wrist turn). Their design (with a task list for the upgrade, and an addendum for the realism pass) was written in Claude Code as well; it lives in `.kiro/specs/phantom-haunting/` headed "Written outside Kiro", and the git history shows every commit.
 
 ### Challenges I ran into
 

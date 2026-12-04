@@ -16,9 +16,9 @@ Last updated: **2026-12-01 (WITA)**. Deadline: **Fri Dec 4, 2026, 2:00 PM PT = S
 | Public GitHub repo | Done: https://github.com/mdlog/TetherKit (MIT detected, `/.kiro` visible) |
 | Production deployment | **Done.** Apps: https://tetherkit.pages.dev and https://phantom-beam.pages.dev (Cloudflare Pages). Relay: `relay-production-87ec0386.up.railway.app` (Railway), `ALLOWED_ORIGINS` enforced, `CLIENT_IP_SOURCE=x-real-ip`, no `TRUST_PROXY`. Single-use pairing and the rate limit verified on production (`docs/TESTING.md`, Production acceptance). The phone layout fix is not yet verified on production (layout plan step 8) |
 | Production judge flow | Verified 2026-12-01 with Playwright: room code in 1.6 s / 3.2 s, Virtual Phone works, P2P pairing works, forced ICE failure → RELAY in about 6 s, no page errors |
-| Devpost text and Kiro write-up | Drafted in `docs/DEVPOST.md` and `docs/KIRO_WRITEUP.md`. The video link is still the `youtu.be/<id>` placeholder. Not yet updated with hooks/PBT/custom agent/CLI evidence from this session |
+| Devpost text and Kiro write-up | **Done.** `docs/DEVPOST.md` and `docs/KIRO_WRITEUP.md` match the Devpost draft (updated 2026-12-04), video link included |
 | Real-device testing | **Partial.** Pairing and 3D orbit tried on a real phone. Lock haptics only verified with a `navigator.vibrate` spy |
-| Demo video | **Not done** |
+| Demo video | **Done.** https://youtu.be/VAzbgKqxOU0 (2:40, public, on the owner's channel). Pipeline in `video/` |
 | Devpost form | **Not submitted** |
 
 ## Session log (newest first)
